@@ -33,6 +33,28 @@ const url=pathToFileURL(resolve('UI/index.html')).href;
         if(refresh)VoltideUI.receive(f.run('refresh'));
       };
     });
+    // Compare a normal 1 Hz run to the host's rAF cadence. Hosted screen
+    // refresh varies, so only functional continuity is a hard assertion.
+    const ordinary=await page.evaluate(async()=>{
+      await document.fonts.ready;
+      let last=await nextFrame();
+      const run=async(withMeter,duration)=>{
+        const times=[],begin=last;
+        let due=begin,samples=0;
+        while(last-begin<duration){
+          if(withMeter&&last>=due){
+            sample(++samples);
+            due=last+1000;
+          }
+          const now=await nextFrame();
+          times.push(now-last);last=now;
+        }
+        times.sort((a,b)=>a-b);
+        return {samples,frames:times.length,p50:Math.round(times[times.length>>1]),p95:Math.round(times[Math.floor(times.length*.95)])};
+      };
+      return {ambient:await run(false,920),oneSecond:await run(true,3430)};
+    });
+    console.log('Dashboard frame intervals (ms)',ordinary);
     const stats=await page.evaluate(async()=>{
       await document.fonts.ready;
       await nextFrame();
@@ -75,6 +97,16 @@ const url=pathToFileURL(resolve('UI/index.html')).href;
         focus:cursor===document.activeElement,stableTooltip:tooltip===$('.scrubber').textContent&&!$('.scrubber').hidden};
     });
     assert.deepEqual(transitions,{rail:true,pageIn:true,active:'power',focus:true,stableTooltip:true});
+    const tabs=await page.evaluate(async()=>{
+      for(const key of ['current','temperature','input','voltage']){
+        document.querySelector('[data-act=liveMetric][data-val='+key+']').click();
+        await nextFrame();
+      }
+      return [document.querySelector('.traceCanvas').dataset.key,
+              document.querySelector('[data-result=current]').textContent,
+              document.querySelectorAll('.tabPill').length];
+    });
+    assert.deepEqual(tabs,['voltage','12.14 V',7]);
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.waitForFunction(()=>!canMove());
     const reduce=await page.evaluate(async()=>{
@@ -87,6 +119,29 @@ const url=pathToFileURL(resolve('UI/index.html')).href;
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.evaluate(()=>VoltideUI.receive(demoFixture.pref('motion',false)));
     assert.equal(await page.evaluate(()=>canMove()||document.getAnimations().length),0);
+    await page.setViewportSize({width:402,height:280});await page.goto(url+'?managed#menu');
+    await page.locator('.menuPanel .flowArt.split').waitFor();
+    await page.locator('[data-act=pick]').click();
+    const retained=await page.evaluate(async()=>{
+      const overlay=document.querySelector('dialog');
+      const host=document.querySelector('.menuPanel');
+      const band=document.querySelector('.ribbon .beam');
+      const pulse=band.getAnimations()[0];
+      for(let i=0;i<18;i++){
+        const f=demoFixture;
+        f.hardware.loadMilliwatts=11000+Math.round(10000*(1+Math.sin(i/3)));
+        f.now+=1000;VoltideUI.live(Voltide.electric(f.hardware));
+        if(i%4===0)VoltideUI.receive(f.run('tick'));
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      const held=overlay.open&&host===document.querySelector('.menuPanel')&&pulse&&
+        pulse===document.querySelector('.ribbon .beam').getAnimations()[0];
+      VoltideUI.active(false);
+      const paused=!overlay.open && !canMove();
+      VoltideUI.active(true);
+      return {held:!!held,paused,resumed:canMove()};
+    });
+    assert.deepEqual(retained,{held:true,paused:true,resumed:true});
     assert.deepEqual(errors,[]);
     console.log('Continuous flow, matched clips, navigation, cursor retention and both motion preferences passed.');
   } finally {await browser.close();}

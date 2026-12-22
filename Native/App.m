@@ -13,6 +13,15 @@
 #import "UIProbe.h"
 #endif
 
+// macOS WebKit's underPageBackgroundColor affects overscroll, but the
+// document can still draw an opaque backing over the AppKit material.
+// This optional WebKit SPI is checked at runtime. When unavailable we
+// leave WebKit alone and use the opaque fallback artwork from the preview.
+@protocol VTTransparentConfiguration <NSObject>
+- (void)_setDrawsBackground:(BOOL)draws;
+- (BOOL)_drawsBackground;
+@end
+
 // Runtime lookup keeps the same binary usable on pre-Tahoe systems and
 // makes the new system material available even when built against an older SDK.
 @protocol VTGlassSurface <NSObject>
@@ -258,7 +267,18 @@ static void powerChanged(void *ref) {
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     WKUserContentController *controller = [WKUserContentController new];
     [controller addScriptMessageHandler:self name:@"voltide"];
-    NSString *boot = panel ? @"window.voltidePanel=true;window.voltideNative=true;" : @"window.voltideNative=true;";
+    id<VTTransparentConfiguration> surface = (id)config;
+    BOOL clear = NO;
+    if ([surface respondsToSelector:@selector(_setDrawsBackground:)] &&
+        [surface respondsToSelector:@selector(_drawsBackground)]) {
+        [surface _setDrawsBackground:NO];
+        clear = ![surface _drawsBackground];
+    }
+#ifdef VT_UI_TEST
+    NSLog(@"WebKit content backing: %@",clear ? @"transparent" : @"opaque fallback");
+#endif
+    NSString *boot = [NSString stringWithFormat:@"window.voltidePanel=%@;window.voltideNative=%@;",
+                      panel ? @"true" : @"false", clear ? @"true" : @"false"];
     [controller addUserScript:[[WKUserScript alloc] initWithSource:boot
                                       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     config.userContentController = controller;

@@ -48,6 +48,12 @@ Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds and guide 
 | [Service](../Service) | The two fixed scripts are embedded into the native binary at build time by [embed.py](../scripts/embed.py). |
 | [tests](../tests) | Simulated sensors, protocol tests, offline preview, WebKit checks and the separate AppKit rendering probe. These fixtures are excluded from the distribution app. |
 
+### Window materials and motion
+
+The AppKit host selects `NSGlassEffectView` at runtime on macOS 26 or later and `NSVisualEffectView` on earlier releases. The system glass surfaces sit behind the local WebKit controls. A guarded WebKit configuration SPI (`_setDrawsBackground:`) removes the opaque document backing when supported. This interface is outside the public SDK and may change. If it is absent, the view uses the built-in opaque presentation. Review this integration before considering Mac App Store distribution.
+
+The popover and main window keep separate render trees. Meter changes update text nodes, retarget ribbon coordinates and reuse the animated gradients. Plots outside the viewport skip live redraws. The display follows Reduce Motion and the in-app motion setting. Closing the window switches to accessory activation and leaves the native meter queue and status item intact.
+
 ### Live readings and languages
 
 The serial meter queue owns its own JavaScriptCore context. Once every 1, 2 or 5 seconds it reads a small set of properties from `AppleSmartBattery`. It falls back to the internal IOPS power source for missing voltage or current. It prefers `InstantAmperage` and preserves a real zero. The fast path calls only `electric`. It never executes a charging command or records history. The menu bar receives changed readings. Visible charts also receive time-stamped samples when the reading is unchanged. A 30-minute RAM buffer keeps at most 3,601 rows and marks interruptions, sleep and clock changes. Weighted means and Wh estimates exclude gaps and split sign changes at zero. [Trace math](../UI/trace.js) retains both extrema when decimating the display. The cursor and calculations use raw samples. The native CSV exporter writes UTC timestamps with milliseconds. Screen sleep stops this timer. A separate 15-second policy loop handles service state and five-minute history samples.

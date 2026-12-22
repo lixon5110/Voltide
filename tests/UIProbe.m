@@ -32,6 +32,10 @@ static void takeFrame(NSArray *frames, VTProbeView show, NSInteger tries) {
             [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *error) {
                 if (error || !image) fail(error.localizedDescription ?: @"snapshot missing");
                 NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+                // Only inspect WebKit here. The host draws glass behind this
+                // layer, so clear areas should retain alpha in its snapshot.
+                NSColor *backdrop = [rep colorAtX:3 y:3];
+                NSLog(@"%@ WebKit background alpha %.3f",frame[@"name"],backdrop.alphaComponent);
                 NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
                 NSString *path = [NSString stringWithFormat:@"build/native-%@.png",frame[@"name"]];
                 if (png.length < 5000 || ![png writeToFile:path atomically:YES]) fail(@"snapshot is empty");
