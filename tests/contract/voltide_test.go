@@ -24,7 +24,19 @@ func TestVoltideClient(t *testing.T) {
 		{"exact", firmwareGatedNoAdapter, []fixtureOption{withNative(exactNative())}},
 	} {
 		t.Run(item.name, func(t *testing.T) {
-			f := newFixture(t, item.fw, append(item.opts, withCharge(72))...)
+			// The real backend stores a gap. Its in-memory fake stores a fixed
+			// lower limit, which cannot model lowering both thresholds together.
+			f := newFixture(t, item.fw, append(item.opts, withCharge(72), withFileConfig())...)
+			initial, err := os.ReadFile(os.Getenv("VOLTIDE_DEFAULTS"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(f.path, initial, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.file.Load(); err != nil {
+				t.Fatal(err)
+			}
 			dir, err := os.MkdirTemp("/tmp", "voltide-fixture-")
 			if err != nil {
 				t.Fatal(err)
@@ -44,6 +56,10 @@ func TestVoltideClient(t *testing.T) {
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("client failed: %v\n%s", err, out)
+			}
+			saved := f.reloadFile()
+			if saved.UpperLimit() != 100 || saved.ChargeOnceTarget() != 0 || !saved.AdapterDisableUntil().IsZero() {
+				t.Fatal("final configuration did not release the limit and temporary overrides")
 			}
 			t.Logf("%s", out)
 		})

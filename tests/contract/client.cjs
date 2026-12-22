@@ -22,6 +22,8 @@ const c=run().c;
 const expected={legacy:'legacy',tahoe:'legacy',firmware:'firmware',native:'native',exact:'native'};
 assert.equal(c.mode,expected[variant]);
 assert.equal(c.limit,80);
+if(c.delta!=null)assert.equal(c.delta,5);
+if(c.sleep){assert.equal(c.beforeSleep,true);assert.equal(c.idle,false);}
 assert.equal(run('limit',85).c.limit,85);
 if(variant==='exact'){
   assert.equal(c.limits.length,91);
@@ -61,4 +63,4 @@ if(c.calibration){
   assert.equal(run('calibration','cancel').c.calibrating,false);
 }
 assert.equal(run('limit',100).c.limit,100);
-console.log('Voltide + batt v0.10.0 passed on simulated '+variant+' firmware.');
+console.log('Voltide + batt v0.10.0 passed on simulated profile '+variant+'.');
