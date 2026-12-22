@@ -2,8 +2,8 @@
 :root{
   color-scheme:light;
   --canvas:#f7f9fb; --sidebar:#edf2f5; --card:#fff; --text:#16282e;
-  --secondary:#566a75; --muted:#637581; --line:#e5ecef; --edge:#e1e8ec;
-  --accent:#008372; --action:#007c6b; --accent-soft:#dcf5ee; --active:#d2efe8;
+  --secondary:#566a75; --muted:#596d77; --line:#e5ecef; --edge:#e1e8ec;
+  --accent:#007768; --action:#006e60; --accent-soft:#dcf5ee; --active:#d2efe8;
   --track:#e7eeef; --subtle:#f1f5f7; --hover:rgba(41,89,105,.075);
   --green:#008974; --blue:#347cd2; --orange:#d87926; --violet:#8161c9;
   --chart:#0ba58c; --danger:#bd3c36; --shadow:0 1px 2px #17364e04,0 4px 13px #17364e03;
@@ -182,6 +182,16 @@ input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 2px 6px #1741553d,0 0
 .select .icon{position:absolute;right:9px}
 .footnote{display:flex;gap:9px;padding:0 5px}
 .footnote .icon{margin-top:3px}
+.flow{display:grid;grid-template-columns:minmax(126px,1fr) 10% minmax(145px,1.12fr) 10% minmax(126px,1fr);align-items:center;margin:20px 0 3px}
+.flowNode{display:flex;align-items:center;gap:11px;justify-content:center}
+.flowNode .tint{background:color-mix(in srgb,var(--shade) 11%,var(--card));width:39px;height:39px;border-radius:12px}
+.flowTime,.flowNode span{color:var(--secondary);font-size:12px}
+.flowNode strong{display:block;font-size:21px;font-weight:610;letter-spacing:-.04em;margin-top:2px}
+.flowNode small{font-size:13px;margin-left:3px;font-weight:500}
+.flowLine{height:2px;display:flex;justify-content:flex-end;align-items:center;background:linear-gradient(90deg,var(--edge),var(--chart));color:var(--chart)}
+.flowLine .icon{margin-right:-2px;background:var(--card);stroke-width:2.3}
+.flowLine.toLeft{transform:rotate(180deg)}
+.flowLine.idle{height:1px;background:none;border-top:1px dashed var(--edge)}
 .facts{display:grid;grid-template-columns:.7fr 2fr;gap:18px;align-items:center;padding:12px 0}
 dl{display:grid;grid-template-columns:repeat(2,1fr);gap:0 28px}
 dl div{border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;min-height:42px;gap:4px;font-size:13px}

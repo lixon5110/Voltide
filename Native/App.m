@@ -31,10 +31,12 @@
 - (void)open:(NSString *)page;
 @end
 
+#ifndef VT_UI_TEST
 static void powerChanged(void *ref) {
     Voltide *app = (__bridge Voltide *)ref;
     [app sample];
 }
+#endif
 
 @implementation Voltide
 
@@ -72,12 +74,17 @@ static void powerChanged(void *ref) {
 
 #ifdef VT_UI_TEST
     [self open:@"overview"];
-    VTStartProbe(self.main, ^BOOL(NSDictionary *sample) {
-        if (!self.mainReady) return NO;
+    VTStartProbe(^WKWebView *(NSDictionary *sample, BOOL panel) {
+        if (panel && !self.quick) {
+            [self toggleMenu:nil];
+            return nil;
+        }
+        if (panel ? !self.quickReady : !self.mainReady) return nil;
         self.model = sample;
         [self updateStatus];
-        [self present:self.main ack:@{}];
-        return YES;
+        WKWebView *web = panel ? self.quick : self.main;
+        [self present:web ack:@{}];
+        return web;
     });
 #else
     self.powerSource = IOPSNotificationCreateRunLoopSource(powerChanged, (__bridge void *)self);
@@ -346,6 +353,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         id n = event[@"value"];
         NSDictionary *messages = @{
             @"low":[NSString stringWithFormat:LANG("电池电量仅剩 %@%%","Battery is at %@%%"),n],
+            @"reminder":[NSString stringWithFormat:LANG("电量已达 %@%%，可拔下电源。仅监测模式不会停止充电。","Battery reached %@%%. Unplug if desired. Monitor mode does not stop charging."),n],
             @"reached":[NSString stringWithFormat:LANG("已达到 %@%% 的充电上限","Reached the %@%% limit"),n],
             @"hot":[NSString stringWithFormat:LANG("电池温度已达到 %@ °C","Battery temperature reached %@ °C"),n],
             @"heatHold":LANG("温度偏高，已临时调低充电上限","Temperature high. Temporarily lowered the charging limit."),

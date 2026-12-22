@@ -69,6 +69,7 @@ function why(reason) {
 function describe(e) {
   const v=html(e.value);
   const texts={
+    reminder:['已达到提醒电量 '+v+'%','Reminder level reached · '+v+'%'],
     reached:['已达到 '+v+'% 上限','Reached the '+v+'% limit'],low:['电量仅剩 '+v+'%','Low battery · '+v+'%'],
     full:['电池已充满','Fully charged'], hot:['电池温度达到 '+v+' °C','Battery temperature reached '+v+' °C'],
     limit:['充电上限已设为 '+v+'%','Limit set to '+v+'%'], sailing:['回充区间已设为 '+v+'%','Recharge gap set to '+v+'%'],

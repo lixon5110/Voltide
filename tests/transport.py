@@ -45,8 +45,9 @@ with tempfile.TemporaryDirectory(prefix='vt-',dir='/tmp') as directory:
             ok = request(path.encode(),method.encode(),endpoint.encode(),body.encode(),c.byref(reply))
             return ok, reply.status, reply.bytes
         assert call('GET','/version') == (True,200,b'"ok"')
-        assert call('PUT','/adapter/disable','"30m"')[:2] == (True,201)
-        assert seen[-1]==('PUT','/adapter/disable',b'"30m"')
+        for duration in ['"5m"','"15m"','"30m"']:
+            assert call('PUT','/adapter/disable',duration)[:2] == (True,201)
+            assert seen[-1]==('PUT','/adapter/disable',duration.encode())
         assert not call('GET','/telemetry?power=0')[0]  # response too large
         assert call('GET','/config')[:2]==(False,302)   # no redirects
         assert call('PUT','/limit','81')[:2]==(False,409)

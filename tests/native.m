@@ -1,6 +1,10 @@
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "Power.h"
+#import "Runtime.h"
+#ifndef VT_RUNTIME_TEST
+#error Use scripts/check.sh to run the isolated native test
+#endif
 #import <curl/curl.h>
 
 // On a Mac build host, verify frameworks and the JSCore bridge without
@@ -22,6 +26,17 @@ int main(void) {
             @"typeof Voltide.battery(JSON.parse(input)).present === 'boolean'"
              " && voltideFixture().run('limit', 85).c.limit === 85"];
         if (![ok toBool]) return 4;
+        VTRuntime *runtime = [[VTRuntime alloc] init];
+        if (!runtime) return 5;
+        NSDictionary *first = [runtime step:@{@"type":@"refresh"} host:VTDevice()];
+        if (![first[@"connection"] isEqual:@"missing"] || ![first[@"prefs"][@"threshold"] isEqual:@37]) return 6;
+        NSDictionary *updated = [runtime step:@{@"type":@"pref",@"key":@"threshold",@"value":@39} host:VTDevice()];
+        if (updated[@"error"] != NSNull.null || ![updated[@"prefs"][@"threshold"] isEqual:@39]) return 7;
+        VTRuntime *second = [VTRuntime new];
+        NSDictionary *restored = [second step:@{@"type":@"refresh"} host:VTDevice()];
+        if (![restored[@"prefs"][@"threshold"] isEqual:@39]) return 8;
+        if (![second changeInstallation:YES] || ![second changeInstallation:NO]) return 9;
+        NSLog(@"Runtime, JavaScriptCore, read-only IOKit, preference restore and script syntax passed.");
         curl_global_cleanup();
     }
     return 0;

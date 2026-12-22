@@ -1,2 +1,3 @@
 #import <WebKit/WebKit.h>
-void VTStartProbe(WKWebView *web, BOOL (^ready)(NSDictionary *sample));
+typedef WKWebView *(^VTProbeView)(NSDictionary *sample, BOOL panel);
+void VTStartProbe(VTProbeView show);

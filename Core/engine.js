@@ -5,7 +5,7 @@
   const MINUTE = 60000, DAY = 1440 * MINUTE;
   const basePrefs = {
     appearance: 'auto', language: 'auto', statusStyle: 'both', notifications: false,
-    heat: false, threshold: 37, low: 20, record: true, schedules: []
+    heat: false, threshold: 37, low: 20, reminder: 80, record: true, schedules: []
   };
   const defaults = () => ({ prefs: { ...basePrefs, schedules: [] }, history: [], log: [],
     runs: {}, hold: null, drain: null, owner: null });
@@ -30,7 +30,10 @@
     const current = clean(n.milliamps, -50000, 50000);
     const temp = clean(n.temp, -2000, 8000);
     const watts = current != null && voltage ? round(current * voltage / 1e6) : null;
-    const input = clean(n.inputMilliwatts, 1, 300000);
+    const input = n.plugged ? clean(n.inputMilliwatts, 1, 300000) : null;
+    const measuredLoad = clean(n.loadMilliwatts, 1, 300000);
+    const estimate = watts == null || (!input && (n.plugged || watts>=0)) ? null
+      : clean((input || 0) / 1000 - watts, 0, 300);
     return {
       present: n.present === true && percent != null,
       percent: percent == null ? null : Math.min(100, Math.round(percent)),
@@ -41,6 +44,9 @@
       temperature: temp == null || temp === 0 ? null : round(temp / 100),
       cycles: clean(n.cycles, 0, 100000),
       current, watts, input: input ? round(input / 1000) : null,
+      load: measuredLoad ? round(measuredLoad/1000) : estimate == null ? null : round(estimate),
+      estimatedLoad: !measuredLoad && estimate != null,
+      drainMinutes: percent > 60 ? 30 : percent > 35 ? 15 : 5,
       voltage: voltage ? Math.round(voltage / 10) / 100 : null,
       adapter: clean(n.adapter, 1, 400),
       minutes: clean(n.minutes, 1, 1440),
@@ -61,8 +67,10 @@
       case 'notifications': case 'heat': case 'record': return typeof value === 'boolean';
       case 'threshold': return int(value, 32, 45);
       case 'low': return int(value, 10, 40);
+      case 'reminder': return int(value, 50, 95);
       case 'schedules': return Array.isArray(value) && value.length <= 8 && value.every(isRule)
-        && new Set(value.map(r => r.id)).size === value.length;
+        && new Set(value.map(r => r.id)).size === value.length
+        && value.every((r,i) => !value.slice(0,i).some(prev => prev.minute === r.minute && (prev.days & r.days)));
       default: return false;
     }
   }
@@ -85,6 +93,7 @@
     if (drain && int(drain.target, 20, 99) && Number.isFinite(drain.until)
         && ['external','managed'].includes(drain.service)) m.drain = drain;
     if (['external','managed'].includes(source.owner)) m.owner = source.owner;
+    m.heatOwner = ['external','managed'].includes(source.heatOwner) ? source.heatOwner : m.owner;
     return m;
   }
 
@@ -170,6 +179,8 @@
       function setLimit(n, routine = false) {
         idle();
         check(accepts(c, n), 'unsupported');
+        check(!prefs.heat || m.heatOwner !== service || c.mode !== 'legacy' || !b.plugged ||
+          b.temperature == null || b.temperature < prefs.threshold || n <= b.percent, 'tooHot');
         if (routine) check(!c.once && !c.disabledUntil, 'busy');
         write('/limit', n);
         check(c.limit === n && !c.once, 'unconfirmed');
@@ -180,7 +191,8 @@
         check(!c.once && !c.disabledUntil && b.plugged && c.limit < 100, 'unavailable');
         check(target === 'full' || (target === 'limit' && c.mode !== 'native'), 'unsupported');
         check(b.percent < (target === 'full' ? 100 : c.limit), 'already');
-        check(!prefs.heat || b.temperature == null || b.temperature < prefs.threshold, 'tooHot');
+        check(!prefs.heat || m.heatOwner !== service || c.mode !== 'legacy' || b.temperature == null
+          || b.temperature < prefs.threshold, 'tooHot');
         const aim = target === 'full' ? 100 : c.limit;
         write('/charge-once/' + target, null, 'POST');
         check(c.once === aim, 'unconfirmed');
@@ -195,7 +207,7 @@
       }
       function protectDrain() {
         if (!m.drain || !c || m.drain.service !== service) return;
-        if (c.calibrating || c.adapterOn === true || !c.adapterUntil
+        if (c.calibrating || c.adapterOn === null || !c.adapterUntil
             || Math.abs(c.adapterUntil - m.drain.until) > 15000) {
           // A different controller took over. Never undo an unrelated session.
           m.drain = null; dirty = true; return;
@@ -216,7 +228,7 @@
           }
           return;
         }
-        if (stopping || !c || !b.present || !prefs.heat || hold || m.drain || c.calibrating
+        if (stopping || !c || !b.present || !prefs.heat || m.heatOwner !== service || hold || m.drain || c.calibrating
             || c.mode !== 'legacy' || !b.plugged || c.adapterOn === false || c.disabledUntil
             || b.temperature == null || b.temperature < prefs.threshold || b.percent < 20
             || b.percent >= 100 || b.percent - c.delta < 11 || (!c.once && b.percent >= c.limit)) return;
@@ -236,24 +248,26 @@
             check(validPref(action.key, v));
             if (action.key === 'schedules') {
               for (const rule of v) {
-                if (!rule.enabled) continue;
+                const old = prefs.schedules.find(r => r.id === rule.id);
+                if (!rule.enabled || (!c && old && old.enabled && old.minute === rule.minute
+                  && old.days === rule.days && old.limit === rule.limit)) continue;
                 check(c && b.present && (rule.limit === 'full' || accepts(c, rule.limit)), 'unsupported');
               }
               m.runs = Object.fromEntries(v.filter(r => m.runs[r.id]).map(r => [r.id, m.runs[r.id]]));
-              m.owner = service;
+              if (c) m.owner = service;
             }
             if (action.key === 'heat' && v) {
               check(c?.mode === 'legacy' && b.temperature != null && b.present, 'unsupported');
-              m.owner = service;
+              m.heatOwner = service;
             }
-            prefs[action.key] = v;
+            prefs[action.key] = action.key === 'schedules' ? v.map(rule => ({...rule})) : v;
             dirty = true;
             break;
           case 'erase':
             m.log = []; m.history = []; dirty = true; break;
           case 'detached':
-            prefs.heat = false; prefs.schedules.forEach(rule => { rule.enabled = false; });
-            m.owner = m.hold = m.drain = null; dirty = true; break;
+            prefs.heat = false; prefs.schedules = prefs.schedules.map(rule => ({...rule,enabled:false}));
+            m.owner = m.heatOwner = m.hold = m.drain = null; dirty = true; break;
           case 'limit': setLimit(v); break;
           case 'once':
             if (v === 'cancel') {
@@ -264,7 +278,7 @@
             break;
           case 'delta':
             idle();
-            check(c.delta != null && int(v, 1, 20) && c.limit - v >= 11 && c.limit < 100, 'unsupported');
+            check(c.delta != null && int(v, c.mode === 'adapter' ? 5 : 1, 20) && c.limit - v >= 11 && c.limit < 100, 'unsupported');
             write('/lower-limit-delta', v);
             check(c.delta === v, 'unconfirmed');
             log('sailing', v, false);
@@ -275,9 +289,9 @@
             check(c.adapterOn === true && !c.unsafeSleep && !b.lidClosed && b.plugged
               && !c.once && !c.disabledUntil && !c.adapterUntil && int(v, 20, b.percent - 1), 'unavailable');
             check(b.temperature == null || b.temperature < prefs.threshold, 'tooHot');
-            m.drain = { target: v, until: now + 30 * MINUTE, service };
+            m.drain = { target: v, until: now + b.drainMinutes * MINUTE, service };
             dirty = true; flush();
-            write('/adapter/disable', '30m');
+            write('/adapter/disable', b.drainMinutes + 'm');
             check(c.adapterUntil && c.adapterOn === false, 'unconfirmed');
             m.drain.until = c.adapterUntil;
             log('discharging', v, false);
@@ -302,6 +316,8 @@
             else if (v === 'resume') check(c.calibration.paused, 'busy');
             else check(c.calibration.canCancel, 'busy');
             write('/calibration/' + v, null, 'POST');
+            check(c.calibration && (v === 'cancel' ? !c.calibrating :
+              v === 'start' ? c.calibrating : c.calibrating && c.calibration.paused === (v === 'pause')), 'unconfirmed');
             log('cal_' + v, null, false);
             break;
           default: check(false);
@@ -330,6 +346,21 @@
       }
 
       if (activeService) refresh();
+      // Never carry privileged decisions over to a different daemon. A missing
+      // socket alone can be transient, so keep recovery records until confirmed.
+      if (c) {
+        if (m.hold && m.hold.service !== service) { m.hold = null; dirty = true; }
+        if (m.drain && m.drain.service !== service) { m.drain = null; dirty = true; }
+        if (prefs.heat && m.heatOwner !== service) { prefs.heat = false; dirty = true; }
+        if (m.owner && m.owner !== service && prefs.schedules.some(r => r.enabled)) {
+          prefs.schedules = prefs.schedules.map(rule => ({...rule,enabled:false}));
+          dirty = true;
+        }
+      }
+      if (m.history.length && (m.history[0][0] < now - 7 * DAY || m.history.at(-1)[0] > now)) {
+        m.history = m.history.filter(row => row[0] >= now - 7 * DAY && row[0] <= now);
+        dirty = true;
+      }
       try {
         protectDrain();
         if (action.type !== 'pref' || !['threshold','heat'].includes(action.key)) thermal();
@@ -338,6 +369,14 @@
         routines();
       } catch (e) {
         error = e.message;
+        // A recovery record is written before a request. A failed request is
+        // not an active override if the daemon confirms its previous state.
+        if (c && m.hold?.service === service && (c.limit !== m.hold.cap || c.once)) {
+          m.hold = null; dirty = true;
+        }
+        if (c && m.drain?.service === service && c.adapterOn === true && !c.adapterUntil) {
+          m.drain = null; dirty = true;
+        }
         if (error !== lastError || now - lastErrorAt > 30 * MINUTE) {
           log('failure', error, ['tick','wake','quit','sleep'].includes(action.type));
           lastError = error; lastErrorAt = now;
@@ -348,25 +387,26 @@
           if (b.plugged !== previous.plugged && !m.drain) log(b.plugged ? 'connected' : 'unplugged', null, false);
           if (b.percent <= prefs.low && previous.percent > prefs.low && !b.plugged) log('low', b.percent);
           if (b.percent === 100 && previous.percent < 100) log('full');
+          if (!c && b.plugged && b.percent >= prefs.reminder && previous.percent < prefs.reminder)
+            log('reminder', prefs.reminder);
           if (c?.limit < 100 && !c.once && !m.hold && !c.calibrating && b.plugged
               && b.percent >= c.limit && previous.percent < c.limit) log('reached', c.limit);
-          if (b.temperature >= prefs.threshold && previous.temperature < prefs.threshold && !m.hold)
+          if (previous.temperature != null && b.temperature >= prefs.threshold && previous.temperature < prefs.threshold && !m.hold)
             log('hot', b.temperature);
         }
         if (prefs.record) {
           const last = m.history[m.history.length-1];
-          if (last && now < last[0]) m.history = m.history.filter(row => row[0] <= now);
-          if (!last || now < last[0] || now - last[0] >= 5 * MINUTE) {
-            m.history = m.history.filter(row => row[0] >= now - 7 * DAY);
+          if (!last || now - last[0] >= 5 * MINUTE) {
             m.history.push([now,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles]);
             dirty = true;
           }
         }
         previous = b;
-      }
+      } else if (!b.present) previous = null;
       try { flush(); } catch (_) { error = 'storage'; }
       return { now, b, c, connection, service, host: input.host || {}, prefs, events, error,
-        history: m.history, log: m.log, hold: m.hold, drain: m.drain };
+        history: m.history, log: m.log, hold: m.hold, drain: m.drain,
+        heatActive: !!(c?.mode === 'legacy' && m.heatOwner === service && prefs.heat && b.temperature != null) };
     };
   }
   const api = {create, battery, accepts, validPref, snapshot, restore};

@@ -33,7 +33,7 @@ function header() {
 function actions() {
   const {c,b,drain,hold}=state;
   if(!b.present) return button('refresh',t('重新检测','Check again'),'refresh-cw','primary');
-  if(!c) return button(panel?'window':'go',t('设置充电管理','Set up controls'),'sliders-horizontal','primary','settings');
+  if(!c) return button(panel?'window':'alerts',t('设置电量提醒','Battery alerts'),'bell-ring','primary','settings');
   if(c.calibrating) return button(panel?'window':'go',t('查看校准进度','View calibration'),'scan-heart','primary','calibrate');
   if(hold) return button(panel?'window':'go',t('查看温控','Heat protection'),'thermometer','primary','control');
   if(drain||c.adapterOn===false) return button('stopDrain',t('恢复供电','Restore power'),'plug-zap','primary');
@@ -105,7 +105,7 @@ function overview(){
 }
 function charging() {
   const {c,b,prefs:p}=state;
-  if(!connected()) return hero()+setupCard()+serviceInfo();
+  if(!connected()) return hero()+serviceInfo()+alertSettings();
   const canHeat=c.mode==='legacy'&&b.temperature!=null;
   const gap = c.mode==='adapter'?Math.max(5,c.delta):c.delta;
   const sails = t('航行模式','Sailing mode');
@@ -131,6 +131,19 @@ function charging() {
     </section>`:''}
     <p class="footnote">${icon('info',15)}${t('请勿同时使用多款限充软件。固件和系统控制模式可能在接电时主动降至上限。','Use one charge manager at a time. Firmware and native modes may discharge toward the cap while plugged in.')}</p>`;
 }
+function powerFlow() {
+  const {b}=state;
+  if(!b.present) return '';
+  const section=(ico,title,value,color)=>`<div class="flowNode ${color}"><div class="tint">${icon(ico,21)}</div>
+    <div><span>${title}</span><strong>${showNum(value,'W',1)}</strong></div></div>`;
+  const path=(value)=>`<div aria-hidden="true" class="flowLine ${value>0?'toRight':value<0?'toLeft':'idle'}">${value?icon('arrow-right',16):''}</div>`;
+  const load=b.estimatedLoad?t('系统功耗（估算）','System (est.)'):t('系统功耗','System load');
+  const note=b.watts==null||b.watts===0?t('电池功率','Battery'):b.watts>0?t('电池充入','Charging'):t('电池放出','Discharging');
+  return `<section class="card energy">${caption(t('实时功率','Power flow'),'zap',`<span class="flowTime">${clock(state.now)}</span>`)}
+    <div class="flow">${section('plug-zap',b.plugged?t('适配器输入','Power in'):t('未接电源','Unplugged'),b.input,'blue')}
+      ${path(b.input)}${section('laptop',load,b.load,'violet')}${path(b.watts)}
+      ${section(b.watts>0?'battery-charging':'battery',note,b.watts==null?null:Math.abs(b.watts),'green')}</div></section>`;
+}
 function health() {
   const {b}=state;
   const facts=[
@@ -145,7 +158,7 @@ function health() {
     [t('额定功率','Adapter rating'),val(b.adapter,' W')],
     [t('输入功率','Input power'),val(b.input,' W',1)]
   ];
-  return chart(true)+`<section class="card rows">${caption(t('电池详情','Battery details'),'activity',
+  return chart(true)+powerFlow()+`<section class="card rows">${caption(t('电池详情','Battery details'),'activity',
     button('export',t('导出 CSV','Export CSV'),'download','subtle',null,!state.history.length))}
     <div class="facts"><div class="healthRing" style="--health:${b.health||0}%"><div><b>${val(b.health,'%')}</b><span>${t('估算健康度','Est. health')}</span></div></div>
     <dl>${facts.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></div>
@@ -177,7 +190,7 @@ function tasks() {
 }
 function calibration() {
   const {c,b}=state, cal=c?.calibration;
-  if(!connected()) return setupCard()+serviceInfo();
+  if(!connected()) return serviceInfo()+`<p class="footnote">${icon('info',15)}${t('电池校准需要连接支持校准的充电服务。','Calibration requires a compatible charging service.')}</p>`;
   const phases=['DischargeToThreshold','ChargeToFull','HoldAfterFull','DischargeAfterHold','RestoreAndFinish'];
   const idx=phases.indexOf(cal?.phase);
   let controls='';
@@ -207,18 +220,26 @@ function serviceInfo() {
     ${row('battery',t('系统电池设置','macOS battery settings'),t('检查系统的充电优化与上限设置，避免多个控制器互相干扰。','Review macOS charging options to avoid conflicting limits.'),tool('batterySettings',t('打开电池设置','Open Battery settings'),'external-link'))}
   </section>`;
 }
+function alertSettings() {
+  const p=state.prefs,alerts=t('电池提醒','Battery alerts'),reminder=t('充电提醒','Charge reminder');
+  return `<section class="card rows" id="alerts">${caption(t('通知','Notifications'))}
+    ${row('bell',alerts,connected()?t('达到上限、温度偏高或计划执行时提醒。','Get notified about limits, high temperature and schedules.'):
+      t('在充电、低电量或温度偏高时提醒。','Get charge, low battery and temperature alerts.'),toggle('notifications',alerts,p.notifications))}
+    ${p.notifications&&!connected()?row('bell-ring',reminder,t('达到设定电量时发送通知，充电会继续。','Sends a notification at this level. Charging continues.'),
+      select('reminder',p.reminder,Array.from({length:10},(_,i)=>[i*5+50,(i*5+50)+'%']),reminder)):''}
+    ${p.notifications?row('battery-low',t('低电量提醒','Low battery'),'',select('low',p.low,[10,15,20,25,30,35,40].map(v=>[v,v+'%']),t('低电量提醒','Low battery'))):''}
+  </section>`;
+}
 function settings() {
   const {host,prefs:p}=state;
-  const lang=t('语言','Language'), launch=t('登录时启动','Launch at login'), alerts=t('电池提醒','Battery alerts');
+  const lang=t('语言','Language'), launch=t('登录时启动','Launch at login');
   const hist=t('保存趋势数据','Save battery history'), style=t('菜单栏显示','Menu bar');
   return serviceInfo()+`<section class="card rows">${caption(t('外观与通用','General'))}
     ${row('sun',t('外观','Appearance'),'',seg('appearance',p.appearance,[['auto',t('跟随系统','Auto')],['light',t('浅色','Light')],['dark',t('深色','Dark')]],t('外观','Appearance')))}
     ${row('panels-top-left',lang,'',select('language',p.language,[['auto',t('跟随系统','System')],['zh','简体中文'],['en','English']],lang))}
     ${row('panel-top',style,'',select('statusStyle',p.statusStyle,[['both',t('图标和电量','Icon & percent')],['icon',t('仅图标','Icon')],['percent',t('仅电量','Percent')],['power',t('电池功率','Battery power')]],style))}
     ${row('rocket',launch,host.loginPending?t('请在系统登录项中确认','Approve in Login Items'):'',toggle('login',launch,host.login))}
-    ${row('bell',alerts,t('电量到达上限、温度偏高和计划执行时提醒。','Get notified about limits, high temperature and schedules.'),toggle('notifications',alerts,p.notifications))}
-    ${p.notifications?row('battery-low',t('低电量提醒','Low battery'),'',select('low',p.low,[10,15,20,25,30,35,40].map(v=>[v,v+'%']),alerts)):''}
-  </section><section class="card rows">${caption(t('本地数据','Local data'))}
+  </section>${alertSettings()}<section class="card rows">${caption(t('本地数据','Local data'))}
     ${row('database',hist,t('每 5 分钟采样一次，仅在本机保存最近 7 天。','Sample every five minutes. Keep seven days on this Mac.'),toggle('record',hist,p.record))}
     ${row('trash-2',t('数据管理','Manage data'),t('包含电池读数和最近 60 条活动。','Includes battery readings and the last 60 events.'),button('export',t('导出 CSV','Export CSV'),'download','outline',null,!state.history.length)+button('erase',t('清除','Clear'),null,'danger quiet'))}
   </section><div class="about"><span>Voltide ${html(host.version)} · ${html(host.os)}</span><div class="stretch"></div>${button('repo','GitHub','external-link','quiet')}${button('quit',t('退出 Voltide','Quit Voltide'),'power','quiet')}</div>`;

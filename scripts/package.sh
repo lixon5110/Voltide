@@ -13,6 +13,26 @@ base="Voltide-$version-universal"
 ditto -c -k --keepParent --norsrc "$app" "dist/$base.zip"
 hdiutil create -ov -format UDZO -fs HFS+ -volname Voltide -srcfolder "$folder" "dist/$base.dmg"
 hdiutil verify "dist/$base.dmg"
+# Re-open both distribution formats to catch a broken archive, signature or path.
+check_bundle() {
+    local contents="$1/Voltide.app/Contents"
+    codesign --verify --deep --strict --verbose=2 "$1/Voltide.app"
+    lipo "$contents/MacOS/Voltide" -verify_arch arm64 x86_64
+    test -f "$contents/Resources/UI/index.html"
+    test ! -e "$contents/Resources/fixture.js"
+    test ! -e "$contents/Resources/demo.js"
+    cmp "$app/Contents/MacOS/Voltide" "$contents/MacOS/Voltide"
+}
+unpacked=$(mktemp -d "$PWD/build/unpacked.XXXXXXXX")
+ditto -x -k "dist/$base.zip" "$unpacked"
+check_bundle "$unpacked"
+mounted=$(mktemp -d "$PWD/build/mount.XXXXXXXX")
+hdiutil attach -readonly -nobrowse -mountpoint "$mounted" "dist/$base.dmg"
+trap 'hdiutil detach "$mounted"' EXIT
+test "$(readlink "$mounted/Applications")" = /Applications
+check_bundle "$mounted"
+hdiutil detach "$mounted"
+trap - EXIT
 cd dist
 shasum -a 256 "$base.zip" "$base.dmg" > SHA256SUMS.txt
 shasum -a 256 -c SHA256SUMS.txt

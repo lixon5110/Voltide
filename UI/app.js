@@ -11,6 +11,12 @@ function post(type,value,key) {
   if(!['ready','window','quit','repo','batterySettings','export'].includes(type)) {
     pending=id; waiting=true;root.setAttribute('aria-busy','true');
     root.classList.add('waiting');
+    if(type==='install'||type==='uninstall') {
+      clearTimeout(toastTimer);
+      notice.textContent = type==='install'?t('等待授权并安装充电服务…','Waiting for approval and installing the service…'):t('等待授权并移除充电服务…','Waiting for approval and removing the service…');
+      notice.classList.remove('error');
+      notice.hidden=false;
+    }
   }
   host.postMessage({type,id,value:value??null,key:key??null});
 }
@@ -47,10 +53,11 @@ function go(page) {
 function receive(s,ack={}) {
   if(s) state=s;
   if(ack.id===pending||ack.fatal) {
-    waiting=false;pending=0;root.removeAttribute('aria-busy');root.classList.remove('waiting');
+    notice.hidden=true;waiting=false;pending=0;root.removeAttribute('aria-busy');root.classList.remove('waiting');
   }
   if(!state){toast(t('无法载入电池信息，请重新启动。','Unable to load power data. Restart Voltide.'),true);return;}
-  if(ack.page&&Object.hasOwn(pages,ack.page)) go(ack.page); else paint();
+  if(ack.page&&Object.hasOwn(pages,ack.page)) go(ack.page);
+  else if(!busyControl || ack.id || !document.contains(busyControl)) paint();
   if(ack.error||s?.error) toast(why(ack.error||s.error),true);
   else if(ack.note) toast(t(ack.note[0],ack.note[1]));
   else if(ack.type==='refresh') toast(t('已更新电池数据','Battery updated'));
@@ -109,7 +116,7 @@ function showLog(){
 function startDrain(){
   const high=state.b.percent-1, aim=Math.max(20,Math.min(high,state.c.limit<high?state.c.limit:state.b.percent-10));
   confirmAction(t('主动放电','Discharge on battery'),
-    t('适配器会暂停供电。达到目标或 30 分钟后恢复，以较早者为准。请保持开盖，并让 Voltide 运行。','Wall power will stop until your target or 30 minutes, whichever comes first. Keep the lid open and Voltide running.'),
+    t('适配器会暂停供电。达到目标或 '+state.b.drainMinutes+' 分钟后恢复，以较早者为准。请保持开盖，并让 Voltide 运行。','Wall power will stop until your target or '+state.b.drainMinutes+' minutes, whichever comes first. Keep the lid open and Voltide running.'),
     t('开始放电','Start discharge'),()=>post('drain',Number($('#drainRange').value)),false,
     `<label class="drainChoice">${t('目标电量','Target')}<output for="drainRange">${aim}%</output>
       <input type="range" id="drainRange" min="20" max="${high}" value="${aim}" style="--fill:${(aim-20)*100/Math.max(1,high-20)}%"></label>`);
@@ -121,7 +128,7 @@ function calibrationAction(which) {
   post('calibration',which);
 }
 const handlers = {
-  go, log:showLog, close:()=>sheet.close(), confirm:()=>{if(confirmRun?.()!==false)sheet.close();},
+  go, alerts:()=>{go('settings');$('#alerts')?.scrollIntoView({block:'center'});}, log:showLog, close:()=>sheet.close(), confirm:()=>{if(confirmRun?.()!==false)sheet.close();},
   window:v=>post('window',v), batterySettings:()=>post('batterySettings'), repo:()=>post('repo'),
   quit:()=>post('quit'), refresh:()=>post('refresh'), theme:()=>post('pref',dark?'light':'dark','appearance'),
   appearance:v=>post('pref',v,'appearance'), range:v=>{range=Number(v);paint();},
@@ -143,7 +150,15 @@ document.addEventListener('click',e=>{
   if(!el||el.disabled) return;
   if(Object.hasOwn(handlers,el.dataset.act)) handlers[el.dataset.act](el.dataset.val,el);
 });
-document.addEventListener('pointerdown',e=>{if(e.target.matches('input[type=range]')) resizing=true;});
+document.addEventListener('pointerdown',e=>{
+  if(e.target.matches('input[type=range]')) resizing=true;
+  if(e.target.matches('select')) {
+    const select=e.target;
+    busyControl=select;
+    setTimeout(()=>{if(busyControl===select) busyControl=null;},30000);
+  }
+});
+document.addEventListener('focusout',e=>{if(e.target===busyControl)busyControl=null;});
 document.addEventListener('pointerup',()=>{resizing=false;});
 document.addEventListener('pointercancel',()=>{resizing=false;paint();});
 document.addEventListener('input',e=>{
@@ -161,10 +176,11 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='limit'){resizing=false;chooseLimit(targets()[Number(el.value)]); return;}
   if(!el.matches('[data-select]'))return;
+  busyControl=null;
   const k=el.dataset.select;
   if(k==='ruleLimit')return;
   if(k==='led'||k==='delta')post(k,k==='led'?el.value:Number(el.value));
-  else post('pref',['low','threshold'].includes(k)?Number(el.value):el.value,k);
+  else post('pref',['low','threshold','reminder'].includes(k)?Number(el.value):el.value,k);
 });
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='ruleForm') handlers.confirm();});
 sheet.addEventListener('click',e=>{if(e.target===sheet){

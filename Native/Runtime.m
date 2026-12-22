@@ -14,8 +14,16 @@
     self = [super init];
     if (!self) return nil;
     NSFileManager *fm = NSFileManager.defaultManager;
+#ifdef VT_RUNTIME_TEST
+    NSString *root = NSProcessInfo.processInfo.environment[@"VT_TEST_ROOT"];
+    if (!root.length) return nil;
+    NSURL *directory = [NSURL fileURLWithPath:root isDirectory:YES];
+    NSURL *url = [NSURL fileURLWithPath:@"Core/engine.js"];
+#else
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"engine" withExtension:@"js"];
     NSURL *directory = [[fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask]
                          .firstObject URLByAppendingPathComponent:@"Voltide" isDirectory:YES];
+#endif
     [fm createDirectoryAtURL:directory withIntermediateDirectories:YES
                   attributes:@{NSFilePosixPermissions:@0700} error:nil];
     NSURL *file = [directory URLByAppendingPathComponent:@"state.json"];
@@ -34,7 +42,6 @@
         return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
     };
     ctx[@"initialState"] = VTParse(saved) ? saved : @"null";
-    NSURL *url = [NSBundle.mainBundle URLForResource:@"engine" withExtension:@"js"];
     NSString *code = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!code.length) return nil;
     [ctx evaluateScript:code withSourceURL:url];
@@ -49,7 +56,11 @@
 }
 
 - (NSDictionary *)step:(NSDictionary *)action host:(NSDictionary *)host {
+#ifdef VT_RUNTIME_TEST
+    self.service = @"missing";
+#else
     self.service = VTService();
+#endif
     NSDictionary *input = @{@"action":action, @"host":host,
         @"now":@((long long)(NSDate.date.timeIntervalSince1970 * 1000.0)),
         @"hardware":VTReadPower(), @"service":self.service};
@@ -66,6 +77,14 @@
         "set job to item 1 of argv\n"
         "do shell script (\"/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root /bin/sh -c \" & quoted form of job) with administrator privileges\n"
         "end run";
+#ifdef VT_RUNTIME_TEST
+    // Check syntax, never invoke the installer from the test binary.
+    NSAppleScript *source = [[NSAppleScript alloc] initWithSource:script];
+    NSDictionary *details = nil;
+    BOOL valid = program.length && [source compileAndReturnError:&details];
+    if (!valid) NSLog(@"Installer script syntax error: %@",details);
+    return valid;
+#else
     NSTask *job = [[NSTask alloc] init];
     job.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
     job.arguments = @[@"-e", script, program];
@@ -75,5 +94,6 @@
     if (![job launchAndReturnError:nil]) return NO;
     [job waitUntilExit];
     return job.terminationStatus == 0;
+#endif
 }
 @end

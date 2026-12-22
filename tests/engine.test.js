@@ -167,3 +167,88 @@ test('samples at five-minute intervals and expires data after seven days',()=>{
   f.now+=8*86400000;assert.equal(f.run().history.length,1);
   f.pref('record',false);f.run('erase');f.now+=600000;assert.equal(f.run().history.length,0);
 });
+test('uses a measured system load when present and labels estimates explicitly',()=>{
+  const f=fixture(), h=f.hardware;
+  let b=battery(h);assert.equal(b.load,16.7);assert.equal(b.estimatedLoad,true);
+  h.loadMilliwatts=14100;b=battery(h);assert.equal(b.load,14.1);assert.equal(b.estimatedLoad,false);
+  delete h.loadMilliwatts;delete h.inputMilliwatts;assert.equal(battery(h).load,null);
+  h.plugged=false;h.milliamps=-1100;
+  b=battery(h);assert.equal(b.load,13.4);assert.equal(b.input,null);
+  h.milliamps=0;assert.equal(battery(h).load,null);
+});
+test('monitor-only alerts respect the selected threshold without attempting a write',()=>{
+  for (const service of ['missing','intel','denied']) {
+    const f=fixture();f.service=service;
+    assert.equal(f.pref('reminder',85).prefs.reminder,85);
+    assert.equal(f.pref('reminder',99).error,'invalid');
+    f.hardware.percent=84;f.run();f.hardware.percent=85;
+    assert.deepEqual(f.run().events,[{code:'reminder',value:85}]);
+    assert.equal(f.run().events.length,0);
+    f.hardware.percent=80;f.run();f.hardware.percent=90;f.hardware.plugged=false;
+    assert.equal(f.run().events.length,0);assert.equal(f.writes.length,0);
+  }
+  const f=fixture();f.run();f.hardware.percent=80;
+  assert.deepEqual(f.run().events,[{code:'reached',value:80}]);
+});
+test('the daemon deadline is shortened as remaining charge falls',()=>{
+  for(const [level,minutes] of [[21,5],[35,5],[36,15],[60,15],[61,30],[99,30]]){
+    const f=fixture();f.hardware.percent=level;
+    const result=f.run('drain',20);
+    assert.equal(result.drain.until,f.now+minutes*60000);
+    assert.deepEqual(f.writes,[['PUT','/adapter/disable',minutes+'m']]);
+  }
+});
+test('a stale adapter flag does not leave a pending disable timer after quitting',()=>{
+  const f=fixture();f.run('drain',50);f.adapter=true;
+  assert.ok(f.run().drain);assert.equal(f.run('quit').drain,null);
+  assert.deepEqual(f.writes.at(-1),['PUT','/adapter',true]);
+});
+test('a separate adapter timer is never canceled by automatic recovery',()=>{
+  const f=fixture();f.run('drain',50);f.config.adapterDisableUntil=new Date(f.now+3600000).toISOString();
+  assert.equal(f.run('quit').drain,null);assert.equal(f.writes.length,1);
+});
+test('failed write-ahead overrides are cleared after a definitive refusal',()=>{
+  for (const cause of ['heat','drain']){
+    const f=fixture();
+    f.problem=cause==='heat'?'/limit':'/adapter/disable';let result;
+    if(cause==='heat'){f.hardware.temp=3900;result=f.pref('heat',true);}else result=f.run('drain',45);
+    assert.equal(result.error,'rejected');assert.equal(result.hold,null);assert.equal(result.drain,null);
+    assert.equal(f.store.hold,null);assert.equal(f.store.drain,null);
+    assert.equal(f.config.limit,80);assert.equal(f.adapter,true);
+  }
+});
+test('changing service disarms old schedules and heat controls, transient disconnects do not',()=>{
+  const f=fixture();f.pref('heat',true);f.pref('schedules',[rule]);f.hardware.temp=3900;f.run('refresh');
+  f.service='offline';assert.ok(f.run().hold);
+  f.service='external';f.config.limit=80;
+  const s=f.run();
+  assert.equal(s.hold,null);assert.equal(s.heatActive,false);assert.equal(s.prefs.heat,false);
+  assert.equal(s.prefs.schedules[0].enabled,false);assert.equal(f.writes.length,1);
+  f.hardware.temp=3000;
+  assert.equal(f.run('limit',90).c.limit,90);
+});
+test('can disable and delete schedules while offline but cannot arm new ones',()=>{
+  const f=fixture(),later={...rule,id:2,minute:15};
+  assert.equal(f.pref('schedules',[rule,later]).error,null);
+  f.service='missing';let result=f.pref('schedules',[rule,{...later,enabled:false}]);
+  assert.equal(result.error,null);assert.equal(result.prefs.schedules[1].enabled,false);
+  assert.equal(f.pref('schedules',[rule,later]).error,'unsupported');
+  assert.equal(f.pref('schedules',[rule]).error,null);
+  assert.equal(f.pref('schedules',[]).error,null);
+  assert.equal(validPref('schedules',[rule,{...rule,id:3}]),false);
+});
+test('retention also expires when recording is paused or the battery is absent',()=>{
+  const f=fixture();f.run();f.pref('record',false);f.now+=8*86400000;f.hardware.present=false;
+  assert.equal(f.run().history.length,0);assert.equal(f.store.history.length,0);
+});
+test('read-back confirms calibration state and prevents false success',()=>{
+  const f=fixture();f.ignoreWrite=true;
+  assert.equal(f.run('calibration','start').error,'unconfirmed');
+  assert.equal(f.run().c.calibrating,false);
+});
+test('a thermal hold cannot be overridden by a manual limit increase while hot',()=>{
+  const f=fixture();f.hardware.percent=85;f.pref('heat',true);f.hardware.temp=3900;
+  assert.equal(f.run('limit',90).error,'tooHot');
+  assert.equal(f.writes.length,0);
+  assert.equal(f.run('limit',75).c.limit,75);
+});

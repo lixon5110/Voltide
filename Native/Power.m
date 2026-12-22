@@ -43,6 +43,14 @@ static NSDictionary *powerSource(void) {
 static NSDictionary *dict(id val) { return [val isKindOfClass:NSDictionary.class] ? val : @{}; }
 static NSNumber *num(id val) { return [val isKindOfClass:NSNumber.class] ? val : nil; }
 
+static BOOL lidClosed(void) {
+    io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
+    if (!root) return NO;
+    id value = CFBridgingRelease(IORegistryEntryCreateCFProperty(root,CFSTR("AppleClamshellState"),kCFAllocatorDefault,0));
+    IOObjectRelease(root);
+    return num(value).boolValue;
+}
+
 NSDictionary *VTReadPower(void) {
     NSDictionary *ps = powerSource();
     NSDictionary *r = registry(@"AppleSmartBattery");
@@ -56,7 +64,7 @@ NSDictionary *VTReadPower(void) {
     out[@"full"] = @([num(r[@"FullyCharged"]) boolValue]);
     out[@"plugged"] = ps[@kIOPSPowerSourceStateKey] ? @([ps[@kIOPSPowerSourceStateKey] isEqual:@kIOPSACPowerValue])
         : @([num(r[@"ExternalConnected"]) boolValue]);
-    out[@"lidClosed"] = @([num(registry(@"IOPMrootDomain")[@"AppleClamshellState"]) boolValue]);
+    out[@"lidClosed"] = @(lidClosed());
     double max = [num(ps[@kIOPSMaxCapacityKey]) doubleValue];
     if (max > 0 && num(ps[@kIOPSCurrentCapacityKey]))
         out[@"percent"] = @(100.0 * [ps[@kIOPSCurrentCapacityKey] doubleValue] / max);
@@ -75,7 +83,9 @@ NSDictionary *VTReadPower(void) {
     out[@"minutes"] = num(ps[[out[@"charging"] boolValue] ? @kIOPSTimeToFullChargeKey : @kIOPSTimeToEmptyKey]);
     NSNumber *currentIn = num(power[@"SystemCurrentIn"]);
     NSNumber *voltageIn = num(power[@"SystemVoltageIn"]);
-    if (currentIn && voltageIn)
+    out[@"loadMilliwatts"] = num(power[@"SystemLoad"]);
+    out[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
+    if (![out[@"inputMilliwatts"] doubleValue] && currentIn && voltageIn)
         out[@"inputMilliwatts"] = @(currentIn.doubleValue * voltageIn.doubleValue / 1000.0);
     return out;
 }
@@ -83,7 +93,9 @@ NSDictionary *VTReadPower(void) {
 static NSString *sysString(const char *key) {
     char buf[256] = {0};
     size_t len = sizeof(buf);
-    return sysctlbyname(key, buf, &len, NULL, 0) ? @"" : [NSString stringWithUTF8String:buf] ?: @"";
+    if (sysctlbyname(key, buf, &len, NULL, 0)) return @"";
+    buf[sizeof(buf)-1] = 0;
+    return [NSString stringWithUTF8String:buf] ?: @"";
 }
 
 static BOOL isAppleSilicon(void) {
@@ -100,6 +112,19 @@ NSDictionary *VTDevice(void) {
     if ([model hasPrefix:@"MacBookPro"]) device = @"MacBook Pro";
     else if ([model hasPrefix:@"MacBookAir"]) device = @"MacBook Air";
     else if ([model hasPrefix:@"MacBook"]) device = @"MacBook";
+    else if (isAppleSilicon()) {
+        io_registry_entry_t product = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product");
+        if (product) {
+            id name = CFBridgingRelease(IORegistryEntryCreateCFProperty(product,CFSTR("product-name"),kCFAllocatorDefault,0));
+            IOObjectRelease(product);
+            if ([name isKindOfClass:NSData.class]) name = [[NSString alloc] initWithData:name encoding:NSUTF8StringEncoding];
+            if ([name isKindOfClass:NSString.class]) {
+                if ([name hasPrefix:@"MacBook Pro"]) device = @"MacBook Pro";
+                else if ([name hasPrefix:@"MacBook Air"]) device = @"MacBook Air";
+                else if ([name hasPrefix:@"MacBook Neo"]) device = @"MacBook Neo";
+            }
+        }
+    }
     return @{@"model":model, @"device":device, @"chip":chip, @"silicon":@(isAppleSilicon()),
              @"os":[NSString stringWithFormat:@"macOS %ld.%ld.%ld",v.majorVersion,v.minorVersion,v.patchVersion],
              @"zh":@([NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"]),
