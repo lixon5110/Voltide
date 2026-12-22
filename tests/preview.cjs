@@ -10,7 +10,7 @@ mkdirSync('build/shots',{recursive:true});
 (async()=>{
   const browser=await webkit.launch();
   try {
-    const page=await browser.newPage({viewport:{width:1080,height:704},colorScheme:'light',reducedMotion:'reduce'});
+    const page=await browser.newPage({viewport:{width:1080,height:704},locale:'zh-CN',colorScheme:'light',reducedMotion:'reduce'});
     page.setDefaultTimeout(5500);
     const errors=[];
     page.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(0,200));errors.push(m.text().slice(0,120));}});
@@ -24,6 +24,10 @@ mkdirSync('build/shots',{recursive:true});
     assert.equal(await page.locator('#status').textContent(),'12.14 V  16.45 W');
     await page.screenshot({path:'build/shots/preview.png'});
     await page.locator('#scene').screenshot({path:'build/shots/preview-menu.png'});
+    for(const [code,name] of [['ja','今回だけ満充電'],['en','Top Up'],['auto','充满一次']]){
+      await page.selectOption('#language',code);
+      await find('[data-act=once]').filter({hasText:name}).waitFor();
+    }
     await page.check('#simulate');
     await page.waitForFunction(()=>!document.querySelector('#status').textContent.includes('16.45 W'));
     await page.uncheck('#simulate');
@@ -53,6 +57,15 @@ mkdirSync('build/shots',{recursive:true});
     await find('.menuPanel').waitFor();
     await page.screenshot({path:'build/shots/preview-mobile.png'});
     assert.equal(await page.evaluate(()=>document.body.scrollWidth),390);
+    for (const code of ['en','ja']){
+      await page.selectOption('#language',code);
+      await find('html[lang='+code+'] .menuPanel').waitFor();
+      assert.equal(await page.getAttribute('html','lang'),code);
+      assert.equal(await page.evaluate(()=>document.body.scrollWidth),390);
+      await page.screenshot({path:'build/shots/preview-mobile-'+code+'.png'});
+    }
+    await page.selectOption('#source','mix');await find('.flowArt.merge').waitFor();
+    assert.equal(await find('html').getAttribute('lang'),'ja');
     assert.deepEqual(errors,[]);
     console.log('Offline preview passed · sandbox, state sharing, device modes and mobile menu.');
   } finally {await browser.close();}

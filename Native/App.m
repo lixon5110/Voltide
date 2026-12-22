@@ -43,20 +43,18 @@
 #ifndef VT_UI_TEST
 static void powerChanged(void *ref) {
     Voltide *app = (__bridge Voltide *)ref;
+    [app readMeter];
     [app sample];
 }
 #endif
 
 @implementation Voltide
 
-- (BOOL)chinese {
-    NSString *choice = self.model[@"prefs"][@"language"];
-    if ([choice isEqual:@"en"]) return NO;
-    if ([choice isEqual:@"zh"]) return YES;
-    return [self.device[@"zh"] boolValue];
+- (VTLanguage)language {
+    return VTLanguageFor(self.model[@"prefs"],self.model[@"host"] ?: self.device);
 }
 
-#define LANG(cn,en) (self.chinese ? @cn : @en)
+#define LANG(cn,en,ja) VTText(self.language,@cn,@en,@ja)
 
 - (void)applicationWillFinishLaunching:(NSNotification *)note {
     NSAppleEventDescriptor *event = NSAppleEventManager.sharedAppleEventManager.currentAppleEvent;
@@ -90,8 +88,15 @@ static void powerChanged(void *ref) {
             return nil;
         }
         if (panel ? !self.quickReady : !self.mainReady) return nil;
-        self.model = sample;
+        [self applyModel:sample];
         [self updateStatus];
+        NSMenu *appMenu = [NSApp.mainMenu itemAtIndex:0].submenu;
+        NSInteger index = [appMenu indexOfItemWithTarget:self andAction:@selector(settings:)];
+        NSString *title = self.language == VTJapanese ? @"設定…" : self.language == VTChinese ? @"设置…" : @"Settings…";
+        if (index < 0 || ![[appMenu itemAtIndex:index].title isEqual:title]) {
+            NSLog(@"Incorrect menu localization. Expected %@", title);
+            exit(1);
+        }
         NSString *expected = sample[@"b"][@"labels"][@"live"];
         if (![self.item.button.title isEqual:expected]) {
             NSLog(@"Unexpected status item text. Expected %@, got %@",expected,self.item.button.title);
@@ -116,19 +121,27 @@ static void powerChanged(void *ref) {
 #endif
 }
 
+- (void)applyModel:(NSDictionary *)model {
+    VTLanguage previous = self.language;
+    self.model = model;
+    if (previous != self.language) [self buildMenu];
+}
+
 - (void)buildMenu {
     NSMenu *bar = [NSMenu new];
     NSMenu *app = [NSMenu new];
     NSMenuItem *root = [bar addItemWithTitle:@"Voltide" action:nil keyEquivalent:@""];
     root.submenu = app;
-    [app addItemWithTitle:LANG("关于 Voltide","About Voltide") action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [app addItemWithTitle:LANG("关于 Voltide","About Voltide","Voltideについて") action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
     [app addItem:NSMenuItem.separatorItem];
-    [app addItemWithTitle:LANG("设置…","Settings…") action:@selector(settings:) keyEquivalent:@","].target = self;
-    [app addItemWithTitle:LANG("隐藏 Voltide","Hide Voltide") action:@selector(hide:) keyEquivalent:@"h"];
-    [app addItemWithTitle:LANG("退出 Voltide","Quit Voltide") action:@selector(terminate:) keyEquivalent:@"q"];
-    NSMenu *view = [[NSMenu alloc] initWithTitle:LANG("显示","View")];
+    [app addItemWithTitle:LANG("设置…","Settings…","設定…") action:@selector(settings:) keyEquivalent:@","].target = self;
+    [app addItemWithTitle:LANG("隐藏 Voltide","Hide Voltide","Voltideを非表示") action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:LANG("退出 Voltide","Quit Voltide","Voltideを終了") action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *view = [[NSMenu alloc] initWithTitle:LANG("显示","View","表示")];
     [bar addItemWithTitle:view.title action:nil keyEquivalent:@""].submenu = view;
-    NSArray *titles = self.chinese ? @[@"电池概览",@"充电控制",@"电池数据",@"充电计划",@"电池校准"] :
+    NSArray *titles = self.language == VTJapanese ?
+        @[@"バッテリーの概要",@"充電管理",@"バッテリーデータ",@"充電スケジュール",@"バッテリーの調整"] :
+        self.language == VTChinese ? @[@"电池概览",@"充电控制",@"电池数据",@"充电计划",@"电池校准"] :
                                       @[@"Overview",@"Charging",@"Insights",@"Schedules",@"Calibration"];
     for (NSInteger i=0; i<5; i++) {
         NSMenuItem *item = [view addItemWithTitle:titles[i] action:@selector(selectPage:)
@@ -137,11 +150,11 @@ static void powerChanged(void *ref) {
         item.target = self;
     }
     [view addItem:NSMenuItem.separatorItem];
-    [view addItemWithTitle:LANG("刷新","Refresh") action:@selector(refresh:) keyEquivalent:@"r"].target = self;
-    NSMenu *window = [[NSMenu alloc] initWithTitle:LANG("窗口","Window")];
+    [view addItemWithTitle:LANG("刷新","Refresh","更新") action:@selector(refresh:) keyEquivalent:@"r"].target = self;
+    NSMenu *window = [[NSMenu alloc] initWithTitle:LANG("窗口","Window","ウインドウ")];
     [bar addItemWithTitle:window.title action:nil keyEquivalent:@""].submenu = window;
-    [window addItemWithTitle:LANG("最小化","Minimize") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-    [window addItemWithTitle:LANG("关闭窗口","Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
+    [window addItemWithTitle:LANG("最小化","Minimize","しまう") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [window addItemWithTitle:LANG("关闭窗口","Close Window","ウインドウを閉じる") action:@selector(performClose:) keyEquivalent:@"w"];
     NSApp.mainMenu = bar;
     NSApp.windowsMenu = window;
 }
@@ -279,7 +292,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         percent >= 90 ? @"battery.100" : percent >= 62 ? @"battery.75" :
         percent >= 37 ? @"battery.50" : percent >= 12 ? @"battery.25" : @"battery.0";
     NSStatusBarButton *button = self.item.button;
-    NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:LANG("电池","Battery")];
+    NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:LANG("电池","Battery","バッテリー")];
     image.template = YES;
     button.image = [style isEqual:@"both"] || [style isEqual:@"icon"] ? image : nil;
     button.imagePosition = NSImageLeft;
@@ -296,7 +309,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSString *label = VTMenuTitle(self.model,self.live);
     if (!label.length && !button.image) label = @"Voltide";
     if (![button.title isEqual:label]) button.title = label;
-    NSString *tip = VTMeterTooltip(self.model,self.live,self.chinese);
+    NSString *tip = VTMeterTooltip(self.model,self.live,self.language);
     if (![button.toolTip isEqual:tip]) {
         button.toolTip = tip;
         button.accessibilityLabel = tip;
@@ -411,24 +424,24 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                 if (!snapshot) {
                     if ([type isEqual:@"quit"]) { [NSApp replyToApplicationShouldTerminate:YES]; return; }
                     [self updateMeterText];
-                    self.item.button.toolTip = LANG("电池监测初始化失败","Power monitoring failed to initialize");
+                    self.item.button.toolTip = LANG("电池监测初始化失败","Power monitoring failed to initialize","バッテリーの測定を開始できませんでした");
                     WKWebView *view = sender ?: self.main;
                     [view evaluateJavaScript:@"window.VoltideUI?.receive(null,{fatal:true});" completionHandler:nil];
                     return;
                 }
-                BOOL wasChinese = self.chinese;
                 NSMutableDictionary *updated = [snapshot mutableCopy];
                 if (installing || removing) updated[@"host"] = [self hostData];
-                self.model = updated;
+                [self applyModel:updated];
                 if ([type isEqual:@"quit"]) {
                     if (snapshot[@"error"] != NSNull.null || snapshot[@"hold"] != NSNull.null ||
                         snapshot[@"drain"] != NSNull.null) {
                         NSAlert *alert = [NSAlert new];
-                        alert.messageText = LANG("尚未确认恢复充电设置","Charge settings may still be active");
+                        alert.messageText = LANG("尚未确认恢复充电设置","Charge settings may still be active","充電設定の復元を確認できませんでした");
                         alert.informativeText = LANG("请检查服务连接。退出后，临时上限可能保留至下次启动，定时放电仍按服务期限结束。",
-                                                      "Check the service connection. A temporary limit may remain until the next launch. Timed discharge still ends at its service deadline.");
-                        [alert addButtonWithTitle:LANG("继续运行","Keep running")];
-                        [alert addButtonWithTitle:LANG("仍然退出","Quit anyway")];
+            "Check the service connection. A temporary limit may remain until the next launch. Timed discharge still ends at its service deadline.",
+            "サービスとの接続を確認してください。終了すると、次の起動まで一時的な上限が残る場合があります。放電はサービスに設定された期限で終了します。");
+                        [alert addButtonWithTitle:LANG("继续运行","Keep running","使用を続ける")];
+                        [alert addButtonWithTitle:LANG("仍然退出","Quit anyway","このまま終了")];
                         if ([alert runModal] != NSAlertSecondButtonReturn) {
                             self.quitting = NO;
                             [self updateMeterTimer];
@@ -439,7 +452,6 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                     [NSApp replyToApplicationShouldTerminate:YES];
                     return;
                 }
-                if (wasChinese != self.chinese) [self buildMenu];
                 [self updateStatus];
                 [self deliverEvents];
                 if (self.window.isVisible || sender==self.main)
@@ -457,18 +469,20 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         NSString *code = event[@"code"];
         id n = event[@"value"];
         NSDictionary *messages = @{
-            @"low":[NSString stringWithFormat:LANG("电池电量仅剩 %@%%","Battery is at %@%%"),n],
-            @"reminder":[NSString stringWithFormat:LANG("电量已达 %@%%，可拔下电源。仅监测模式不会停止充电。","Battery reached %@%%. Unplug if desired. Monitor mode does not stop charging."),n],
-            @"reached":[NSString stringWithFormat:LANG("已达到 %@%% 的充电上限","Reached the %@%% limit"),n],
-            @"hot":[NSString stringWithFormat:LANG("电池温度已达到 %@ °C","Battery temperature reached %@ °C"),n],
-            @"heatHold":LANG("温度偏高，已临时调低充电上限","Temperature high. Temporarily lowered the charging limit."),
-            @"full":LANG("电池已充满","Battery fully charged"),
-            @"cooled":LANG("已恢复之前的充电上限","Previous charge limit restored"),
-            @"powerRestored":LANG("适配器已恢复供电","Adapter power restored"),
-            @"scheduledLimit":[NSString stringWithFormat:LANG("已按计划设置 %@%% 上限","Scheduled limit set to %@%%"),n],
-            @"scheduledTopUp":LANG("已按计划开始临时充满","Scheduled top-up started"),
-            @"skipped":LANG("本次充电计划因当前状态而跳过","A charging schedule was skipped due to the current power state."),
-            @"failure":LANG("无法确认充电状态，请检查服务连接","Cannot confirm charging state. Check the service connection.")
+            @"low":[NSString stringWithFormat:LANG("电池电量仅剩 %@%%","Battery is at %@%%","バッテリー残量はあと%@%%です"),n],
+            @"reminder":[NSString stringWithFormat:LANG("电量已达 %@%%，可拔下电源。仅监测模式不会停止充电。",
+            "Battery reached %@%%. Unplug if desired. Monitor mode does not stop charging.",
+            "残量が%@%%に達しました。必要に応じて電源を外してください。モニター中も充電は続きます。"),n],
+            @"reached":[NSString stringWithFormat:LANG("已达到 %@%% 的充电上限","Reached the %@%% limit","充電上限の%@%%に達しました"),n],
+            @"hot":[NSString stringWithFormat:LANG("电池温度已达到 %@ °C","Battery temperature reached %@ °C","バッテリー温度が%@ °Cに達しました"),n],
+            @"heatHold":LANG("温度偏高，已临时调低充电上限","Temperature high. Temporarily lowered the charging limit.","バッテリーが高温のため、一時的に充電上限を下げました"),
+            @"full":LANG("电池已充满","Battery fully charged","充電が完了しました"),
+            @"cooled":LANG("已恢复之前的充电上限","Previous charge limit restored","元の充電上限に戻しました"),
+            @"powerRestored":LANG("适配器已恢复供电","Adapter power restored","アダプタからの給電を再開しました"),
+            @"scheduledLimit":[NSString stringWithFormat:LANG("已按计划设置 %@%% 上限","Scheduled limit set to %@%%","予定通り充電上限を%@%%に設定しました"),n],
+            @"scheduledTopUp":LANG("已按计划开始临时充满","Scheduled top-up started","予定通りフル充電を開始しました"),
+            @"skipped":LANG("本次充电计划因当前状态而跳过","A charging schedule was skipped due to the current power state.","現在の電源状態では実行できないため、予定をスキップしました"),
+            @"failure":LANG("无法确认充电状态，请检查服务连接","Cannot confirm charging state. Check the service connection.","充電状態を確認できません。サービスとの接続を確認してください")
         };
         if (!messages[code]) continue;
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
@@ -508,24 +522,25 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
             [csv appendString:@"\r\n"];
         }
         BOOL success = [csv writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        [self present:self.main ack:success ? @{@"note":@[@"已导出 CSV",@"CSV exported"]} : @{@"error":@"exportFailed"}];
+        [self present:self.main ack:success ? @{@"note":@"exported"} : @{@"error":@"exportFailed"}];
     }];
 }
 
 - (BOOL)confirmInstall:(BOOL)add {
     NSAlert *alert = [NSAlert new];
     if (add) {
-        alert.messageText = LANG("安装并启用充电服务？","Install and enable charge control?");
-        alert.informativeText = LANG(
-        "Voltide 将从 GitHub 下载 batt 0.10.0，核对 SHA-256 后安装为系统后台服务。默认上限 80%，直接控制模式下低于 75% 回充。服务以管理员权限开机运行，本机管理员可控制充电。请先退出其他限充应用。可在设置中移除。",
-        "Downloads batt 0.10.0 from GitHub and checks SHA-256 before installing a system service. Starts at 80%, recharging below 75% in direct mode. It runs as root at boot and accepts charge controls from local administrators. Quit other charge managers first. Remove it in Settings.");
+        alert.messageText = LANG("安装并启用充电服务？","Install and enable charge control?","充電サービスをインストールして有効にしますか？");
+        alert.informativeText = LANG("Voltide 将从 GitHub 下载 batt 0.10.0，核对 SHA-256 后安装为系统后台服务。默认上限 80%，直接控制模式下低于 75% 回充。服务以管理员权限开机运行，本机管理员可控制充电。请先退出其他限充应用。可在设置中移除。",
+            "Downloads batt 0.10.0 from GitHub and checks SHA-256 before installing a system service. Starts at 80%, recharging below 75% in direct mode. It runs as root at boot and accepts charge controls from local administrators. Quit other charge managers first. Remove it in Settings.",
+            "GitHubからbatt 0.10.0をダウンロードし、SHA-256を検証してインストールします。初期上限は80%です。直接制御では75%未満で再充電します。サービスはMacの起動時にroot権限で動作し、このMacの管理者は充電を制御できます。ほかの充電管理アプリは先に終了してください。サービスは設定から削除できます。");
     } else {
-        alert.messageText = LANG("移除 Voltide 充电服务？","Remove the Voltide charging service?");
+        alert.messageText = LANG("移除 Voltide 充电服务？","Remove the Voltide charging service?","Voltideの充電サービスを削除しますか？");
         alert.informativeText = LANG("将解除充电限制、停止后台控制服务并停用计划。电池读数及本地历史将保留。",
-                                      "Releases the limit, stops the background controller and disables schedules. Battery monitoring and local history are kept.");
+            "Releases the limit, stops the background controller and disables schedules. Battery monitoring and local history are kept.",
+            "充電上限を解除し、バックグラウンドサービスを停止して予定を無効にします。バッテリーの測定とこのMacの履歴は残ります。");
     }
-    [alert addButtonWithTitle:LANG("取消","Cancel")];
-    [alert addButtonWithTitle:add?LANG("安装并启用","Install and enable"):LANG("移除服务","Remove")];
+    [alert addButtonWithTitle:LANG("取消","Cancel","キャンセル")];
+    [alert addButtonWithTitle:add?LANG("安装并启用","Install and enable","インストールして有効にする"):LANG("移除服务","Remove","サービスを削除")];
     return [alert runModal] == NSAlertSecondButtonReturn;
 }
 

@@ -1,9 +1,8 @@
 'use strict';
 const series = {
-  level:[1,'%','电量','Level'], voltage:[7,'V','电压','Volts'], load:[8,'W','系统功耗','System'],
-  watts:[3,'W','电池功率','Battery'], input:[9,'W','输入','Input'], temp:[2,'°C','温度','Temp']
+  level:[1,'%'], voltage:[7,'V'], load:[8,'W'], watts:[3,'W'], input:[9,'W'], temp:[2,'°C']
 };
-const chartName = key => t(series[key][2],series[key][3]);
+const chartName = key => t('chart.'+key);
 let plotted=[];
 function chart(large=false) {
   const key=large?metric:'level', [field,unit]=series[key];
@@ -14,17 +13,17 @@ function chart(large=false) {
   if (rows.length>=2 && state.prefs.record && b.present && live!=null && last[0]<end) {
     rows.push([end,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles,b.voltage,b.load,b.input,b.inputVoltage,b.current]);
   }
-  const head = large?seg('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('指标','Metric')):
-    `<h2>${icon('chart-spline')}${t('电量趋势','Battery level')}</h2>`;
+  const head = large?seg('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('metric')):
+    `<h2>${icon('chart-spline')}${t('levelTrend')}</h2>`;
   let out = `<div class="chart card ${large?'large':''}"><div class="caption">${head}
-    ${seg('range',range,[[6,t('6 小时','6h')],[24,t('24 小时','24h')],[168,t('7 天','7d')]],t('时间范围','Period'))}</div>`;
+    ${seg('range',range,[[6,t('range6h')],[24,t('range24h')],[168,t('range7d')]],t('period'))}</div>`;
   if(rows.length<2 || rows.at(-1)[0]-rows[0][0]<60000) {
     plotted=[];
     const recording=state.prefs.record && b.present && live!=null;
-    const note=!state.prefs.record?t('已暂停本地记录','Local history is paused'):
-      !b.present?why('noBattery'):live==null?t('当前机型暂未提供这项读数','This reading is unavailable on this Mac.'):
-      last?t('已记录首个读数','First reading saved'):t('等待首次采样','Waiting for the first reading');
-    const detail=recording?t('每 5 分钟采样一次，下一次采样后会显示趋势。','Samples are taken every five minutes. The next reading will start the chart.'):null;
+    const note=!state.prefs.record?t('historyOff'):
+      !b.present?why('noBattery'):live==null?t('readingAbsent'):
+      last?t('firstSample'):t('waitingSample');
+    const detail=recording?t('sampleNote'):null;
     return out+`<div class="emptyPlot"><div class="firstReading">
       <div class="tint">${icon(recording?'chart-spline':'activity',20)}</div><div><strong>${note}</strong>
         ${detail?`<span>${detail}</span>`:''}</div></div>
@@ -65,10 +64,10 @@ function chart(large=false) {
   const grid=ticks.map(q=>`<div class="gridline" style="top:${100*q}%"><span>${d(hi-(hi-lo)*q)}${unit}</span></div>`).join('');
   const labels = Array.from({length:7},(_,i)=>{
     const at=start+span*i/6;
-    return `<span style="left:${i*100/6}%">${i===6?t('现在','Now'):range===168?shortDate(at):clock(at)}</span>`;
+    return `<span style="left:${i*100/6}%">${i===6?t('now'):range===168?shortDate(at):clock(at)}</span>`;
   }).join('');
   const lastPt=plotted.at(-1);
-  const text=chartName(key)+'  '+t('最低 ','Min ')+Math.min(...values)+unit+'  '+t('最高 ','Max ')+Math.max(...values)+unit;
+  const text=chartName(key)+'  '+t('minimum')+Math.min(...values)+unit+'  '+t('maximum')+Math.max(...values)+unit;
   return out+`<div class="plot ${key}" tabindex="0" aria-label="${text}" role="img">${grid}
     <svg class="graph" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".16"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
@@ -87,7 +86,7 @@ function inspectPlot(plot,index) {
   cross.querySelector('b').style.top=point.y+'%';
   const box=cross.querySelector('div');
   box.classList.toggle('before',point.x>680);
-  box.innerHTML=`<strong>${point.value}</strong> · ${range===168?shortDate(point.time)+' ':''}${clock(point.time)}<br>${point.plug?t('已接入电源','Connected'):t('电池供电','On battery')}`;
+  box.innerHTML=`<strong>${point.value}</strong> · ${range===168?shortDate(point.time)+' ':''}${clock(point.time)}<br>${point.plug?t('acConnected'):t('onBattery')}`;
 }
 document.addEventListener('pointermove',e=>{
   const plot=e.target.closest('.plot');

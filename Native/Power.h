@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "VTLanguage.h"
 
 NSDictionary *VTReadPower(void);
 NSDictionary *VTDevice(void);
@@ -14,4 +15,7 @@ id VTParse(NSString *text);
 @end
 
 NSString *VTMenuTitle(NSDictionary *state, NSDictionary *meter);
-NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, BOOL chinese);
+NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, VTLanguage language);
+#ifdef VT_RUNTIME_TEST
+NSDictionary *VTTestMeterSource(NSDictionary *raw, NSDictionary *source);
+#endif

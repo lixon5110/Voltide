@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -83,7 +83,7 @@ jobs:
           path: dist/
           if-no-files-found: error
       - name: Check the upstream archive and executable without installing
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner == 'macos-26'
         run: python3 tests/service.py --download
       - name: Check out the pinned batt protocol test fixture
         if: matrix.runner == 'macos-15-intel'

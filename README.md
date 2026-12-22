@@ -1,85 +1,76 @@
-<p align="center"><img src="UI/mark.svg" width="82" height="82" alt=""></p>
-<h1 align="center">Voltide</h1>
-<p align="center">MacBook 菜单栏电池管理工具。平时限制充电，出门前充满一次。</p>
-<p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.1.0/Voltide-0.1.0-universal.dmg"><strong>下载 macOS 版</strong></a> ·
-  <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.1.0">发布说明与校验值</a> ·
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.1.0/Voltide-preview.html">离线交互预览</a> ·
-  <a href="README.en.md">English</a>
-</p>
-<p align="center">
-  <a href="https://github.com/lixon5110/Voltide/actions/workflows/macos.yml"><img src="https://github.com/lixon5110/Voltide/actions/workflows/macos.yml/badge.svg?branch=main" alt="macOS 构建与测试"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-117f72" alt="macOS 13 及以上">
-  <img src="https://img.shields.io/badge/Universal-arm64%20%C2%B7%20x86__64-355762" alt="Universal">
-</p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-  <img src="docs/images/overview.png" alt="Voltide 电池概览。灯塔与帆船下方显示充电上限、航行区间、电池读数及 24 小时电量趋势。">
-</picture>
-
-**v0.1.0 是首个公开测试版。** 安装应用后可直接监测。实际限充需要兼容的 Apple 芯片 MacBook 和可选的 [batt](https://github.com/charlie0129/batt/tree/v0.10.0) 后台服务。Intel MacBook 支持监测、历史和提醒。受固件与系统版本影响，各机型可用的控制项有所不同。
-
-## 从菜单栏开始
-
-1. 下载 DMG，打开后把 **Voltide** 拖入“应用程序”，从该目录启动。
-2. 点击菜单栏的电池图标打开小窗，右键打开主窗口。关闭主窗口后，Voltide 留在菜单栏。
-3. 只要电量提醒，可以直接前往 **设置 → 通知**。在仅监测模式下，达到提醒值之后仍会继续充电。
-4. 如需控制充电，先退出其他限充软件，检查系统电池设置，再选 **设置 → 充电服务 → 安装服务**。查看授权说明，确认后由 macOS 请求管理员授权。默认上限 80%，在支持回充区间的直接控制模式下，低于 75% 才回充。
-
-> 本版采用本机临时签名（ad hoc），未经 Apple Developer ID 签名和公证。若系统拦截，请先核对来源和 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.1.0/SHA256SUMS.txt)。确认信任后，可按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在“系统设置 → 隐私与安全性”中对 Voltide 单独允许打开。也可以[从源码构建](#从源码构建)。
-
-## 日常使用
-
-| 场景 | 操作 |
-| --- | --- |
-| 长期接电 | 拖动滑杆设置充电上限，或选择常用档位。把上限设为 100% 解除限充。 |
-| 避免频繁回充 | 在“充电控制”中调整航行模式的回充差值。例如 80% 上限搭配 5% 差值，形成 75–80% 区间。 |
-| 临时出门 | 选择“充满一次”，完成后恢复原上限。也可按星期与时间安排充满或更改上限。 |
-| 接电时降低电量 | 在可用的机型上选择“主动放电”，设置目标并确认。达到目标或 5、15、30 分钟保护期限时恢复供电，以先到者为准。 |
-| 控制温度 | 直接控制模式下可开启“高温暂停”，冷却到阈值以下 3 °C 后恢复。校准期间暂停温控干预。 |
-| 看电池消耗 | 对照适配器输入、系统功耗与电池功率，切换 6 小时、24 小时、7 天趋势。导出 CSV 可保留本机读数。 |
-| 查看电池健康 | 查看容量、温度、循环、电压和电流。健康度以满充容量和设计容量估算，可能与系统显示不同。 |
+<h1 align="center"><img src="UI/mark.svg" width="36" height="36" alt=""> Voltide</h1>
+<p align="center">在 Mac 菜单栏直接看电压和功耗。点一下，看电力如何流向电脑和电池。</p>
 
 <p align="center">
-  <img src="docs/images/menu.png" width="36%" alt="浅色菜单栏小窗">
-  &nbsp;&nbsp;&nbsp;
-  <img src="docs/images/menu-dark.png" width="36%" alt="深色菜单栏小窗">
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="下载 Apple 芯片版 ARM64 DMG"></a>
+  &nbsp;
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="下载 Intel 版 x86_64 DMG"></a>
+</p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.dmg">通用版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-preview.html">离线交互预览</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.2.0">v0.2.0 测试版</a></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.png">
+    <img src="docs/images/status.png" width="528" alt="示例读数。菜单栏显示 12.14 V 和 16.45 W。适配器输入 37.57 W，其中 21.12 W 充入电池。">
+  </picture>
 </p>
 
-部分机型还支持 MagSafe 指示灯、睡眠前暂停、充电时防止闲置睡眠和电池校准。**校准是实验性功能**，可能持续数小时并产生额外损耗，仅在需要重新估算电量时使用。它无法恢复电池的物理容量。
+## 选哪个版本
+
+适用于 **macOS 13 及以上的 MacBook**。打开苹果菜单  → 关于本机，查看“芯片”或“处理器”。三个版本都有简体中文、英语和日语，默认跟随系统。也可以按 `⌘,`，在 **通用 → 语言** 里切换。
+
+| 关于本机 | 架构 | 安装包 | 压缩包 |
+| --- | --- | --- | --- |
+| Apple 芯片（如 M1、M2、M3、M4） | ARM64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.zip) |
+| Intel 处理器 | x86_64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.zip) |
+| 不确定，或要在两种 Mac 上使用 | 通用 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.zip) |
+
+打开 DMG，将 **Voltide** 拖到“应用程序”后启动。监测电压和功耗无需管理员权限。**Intel 版支持监测、趋势、导出和提醒。** 充电控制需要兼容的 Apple 芯片 MacBook 及可选服务，建议使用 macOS 15 或更新版本。
+
+> 这是公开测试版，采用 ad hoc 临时签名，尚无 Apple Developer ID 签名和公证。请核对来源和 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/SHA256SUMS.txt)。若系统拦截，在确认信任后可参阅 [Apple 的打开指引](https://support.apple.com/zh-cn/102445)，也可[从源码构建](docs/development.md)。
+
+## 读懂电压和功率
+
+菜单栏默认每秒读取一次**电池电压 V** 和 **Mac 整机功耗 W**。悬停可查看电池电流、充放电功率和适配器输入。单击数字展开小窗，点图中任一路查看详细数据。右键或点四格按钮打开主窗口，关闭主窗口后读数会留在菜单栏。
+
+- **设置 → 菜单栏** 可改为电池电压与充放电功率、适配器电压与输入功率，或只显示一项。可加上电量百分比，刷新间隔可选 1、2、5 秒。传感器本身可能更新得更慢。
+- **电池功率** 为正表示充入，负数表示放出。整机功耗无法取得时，默认组合会明确标出“电池”并显示充放电功率。`≈` 表示估算，`—` 表示缺少读数。
+- **数据** 可以查看电压、温度、电量和三种功率的 6 小时、24 小时或 7 天趋势，以及容量、循环次数和估算健康度。读数来自 macOS，机型不同，可读取的项目也有差异。
+
+<p align="center">
+  <img src="docs/images/status-battery.png" width="48%" alt="电池供电，整机功耗 17.56 W">
+  <img src="docs/images/status-hold.png" width="48%" alt="使用适配器，整机功耗 16.45 W">
+</p>
+
+## 管理充电
+
+在支持的 Mac 上，先退出其他限充工具，再进入 **设置 → 充电服务 → 安装服务**。确认后由 macOS 请求管理员授权。Voltide 从 GitHub 下载并校验 [batt 0.10.0](https://github.com/charlie0129/batt/releases/tag/v0.10.0)，注册随系统启动的 root 服务。本机管理员可访问该服务。已有兼容的外部 batt 0.10.x 时也可连接。
+
+- 拖动电量条的竖线或点“上限”选择档位。初始上限为 80%，直接控制模式下低于 75% 回充。设为 100% 可解除限充。
+- 出门前点“充满一次”，完成后恢复原上限。也可按星期和时间安排临时充满或更改上限。
+- 按硬件能力提供航行模式、高温暂停、定时放电、睡眠选项和 MagSafe 灯设置。校准属于实验功能，可能耗时数小时并产生额外充放电损耗。
 
 <details>
-<summary>查看首次启动、充电控制和功率流向</summary>
-<p><img src="docs/images/missing-empty.png" alt="未安装服务时的首次启动"></p>
-<p><img src="docs/images/control.png" alt="充电控制"></p>
-<p><img src="docs/images/health.png" alt="功率流向与电池数据"></p>
+<summary>查看主窗口、混合供电、菜单栏设置和 Intel 模式</summary>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
+  <img src="docs/images/overview.png" width="748" alt="电池概览">
+</picture>
+<p><img src="docs/images/status-mix.png" width="528" alt="适配器和电池共同向 Mac 供电"></p>
+<p><img src="docs/images/settings.png" width="748" alt="菜单栏显示和语言选项"></p>
+<p><img src="docs/images/status-intel.png" width="528" alt="Intel 版的监测和提醒"></p>
 </details>
 
-截图和离线预览使用示例读数。正式应用从 IOKit 读取本机数据，缺失项显示为“—”。下载预览 HTML 后用浏览器打开，无需安装应用。
+截图和离线预览使用示例数据。下载预览 HTML 后用浏览器打开，操作只在该页面有效。发布前会在两种架构的 macOS 构建机上测试启动和界面，充电协议通过模拟固件测试。实际限充、放电和温控仍需在有电池的实机上验证。
 
-## 服务与数据
+## 隐私与卸载
 
-- **权限**　安装服务时，Voltide 从上游 GitHub 下载指定版本的 batt 0.10.0，校验压缩包和可执行文件的 SHA-256。服务以 root 身份随系统启动。本机管理员可访问它的 Unix 套接字。已有兼容的外部 batt 0.10.x 服务时，Voltide 可连接该服务。
-- **退出**　关闭窗口可保留提醒、计划和温控。完全退出会停止这些应用内功能，已设上限和正在进行的后台校准仍可继续。睡眠或退出时，应用会尝试结束由它启动的手动放电。
-- **存储**　无需账号。每 5 分钟采样一次，保留最近 7 天的数据和最近 60 条活动，保存在 `~/Library/Application Support/Voltide/state.json`。可在设置中暂停记录、导出和清除。
-- **卸载**　先取消校准并恢复适配器供电，再从 **设置 → 充电服务 → 移除服务** 移除由 Voltide 安装的服务。按需清除历史、关闭登录启动，随后退出并移除应用。删除应用本身不会删除后台服务。
+无需账号。默认每 5 分钟在本机写入一个样本，保留最近 7 天的数据和 60 条活动记录。可在设置中暂停记录、导出 CSV 或清除记录。配置保存在 `~/Library/Application Support/Voltide/state.json`。
 
-查看[兼容性、故障排查与恢复步骤](docs/guide.md)和[实现与测试说明](docs/development.md)。
+关闭窗口后，提醒、计划和温控继续运行。完全退出应用会停止这些功能，已设置的限充和后台校准可能继续。移除应用前，请取消校准、恢复供电，把上限设回 100%，再从 **设置 → 充电服务** 移除由 Voltide 安装的服务。外部服务请用原安装方式管理。
 
-## 从源码构建
+[使用手册与故障排查](docs/guide.md) · [构建与测试](docs/development.md) · [GitHub Actions](https://github.com/lixon5110/Voltide/actions/workflows/macos.yml)
 
-在装有 Xcode Command Line Tools 和 Python 3 的 Mac 上运行以下命令。应用只依赖 macOS 系统框架及系统 libcurl，构建时不会安装充电服务。
-
-```sh
-git clone https://github.com/lixon5110/Voltide.git
-cd Voltide
-bash scripts/build.sh
-open build/Voltide.app
-```
-
-构建输出为通用应用。运行 `bash scripts/package.sh` 在 `dist/` 生成 DMG、ZIP 和校验文件。运行 `bash scripts/check.sh` 还需要 Node.js 22 或更高版本。
-
-## 致谢
-
-充电控制通过 [batt](https://github.com/charlie0129/batt/releases/tag/v0.10.0) 的本地服务接口实现。batt 按 [GPL v2](https://github.com/charlie0129/batt/blob/v0.10.0/LICENSE) 单独分发。界面使用 [Lucide 图标](UI/Lucide-LICENSE.txt)，海岸插画和应用图标的源文件位于 [Artwork](Artwork)。Voltide 为独立项目，与 AlDente、Apple 和 batt 团队均无隶属关系。
+Voltide 是独立项目。充电服务 [batt](https://github.com/charlie0129/batt/tree/v0.10.0) 按 [GPL v2](https://github.com/charlie0129/batt/blob/v0.10.0/LICENSE) 单独分发。图标使用 [Lucide](UI/Lucide-LICENSE.txt)，应用图标与安装背景源文件见 [Artwork](Artwork)。

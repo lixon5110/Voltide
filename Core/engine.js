@@ -22,7 +22,7 @@
     const mv=clean(n.millivolts,1000,30000);
     const current=clean(n.instantMilliamps,-50000,50000) ?? clean(n.milliamps,-50000,50000);
     const rawWatts=mv && current!=null ? current*mv/1e6 : null;
-    const cents=x=>x==null?null:Math.round((x+Number.EPSILON)*100)/100;
+    const cents=x=>x==null?null:Math.sign(x)*Math.round((Math.abs(x)+Number.EPSILON)*100)/100;
     const onAC=n.plugged===true;
     const inputMV=onAC?clean(n.inputMillivolts,1000,60000):null;
     const inputMA=onAC?clean(n.inputMilliamps,0,20000):null;
@@ -46,6 +46,14 @@
       live:batteryV+'  '+systemW, battery:batteryV+'  '+batteryW, adapter:inputV+'  '+inputW,
       voltage:batteryV, load:systemW, power:batteryW, input:inputW, inputVoltage:inputV
     };
+    // Some Intel models report pack voltage and current but no system load
+    // on AC. Identify the alternate reading explicitly. Never substitute the
+    // adapter rating, and keep the dedicated system field empty.
+    if (load==null && watts!=null) {
+      labels.live=batteryV+'  Batt '+batteryW;
+      labels.liveZh=batteryV+'  电池 '+batteryW;
+      labels.liveJa=batteryV+'  電池 '+batteryW;
+    }
     return {voltage,current,watts,input,load,estimatedLoad,inputVoltage,inputCurrent:inputMA,labels};
   }
 
@@ -86,8 +94,8 @@
   function validPref(key, value) {
     switch (key) {
       case 'appearance': return ['auto','light','dark'].includes(value);
-      case 'language': return ['auto','zh','en'].includes(value);
-      case 'statusStyle': return ['live','battery','adapter','voltage','load','power','input','both','icon','percent'].includes(value);
+      case 'language': return ['auto','zh','en','ja'].includes(value);
+      case 'statusStyle': return ['live','battery','adapter','voltage','load','power','inputVoltage','input','both','icon','percent'].includes(value);
       case 'meterInterval': return [1,2,5].includes(value);
       case 'showLevel': return typeof value === 'boolean';
       case 'notifications': case 'heat': case 'record': return typeof value === 'boolean';

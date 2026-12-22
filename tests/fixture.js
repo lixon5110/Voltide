@@ -9,7 +9,7 @@
         present:true, percent:72, plugged:true, charging:true, temp:3070, cycles:126, millivolts:12140,
         milliamps:1740, inputMillivolts:20110, rawMax:5824, design:6068, rawCurrent:4193, adapter:70, inputMilliwatts:37800
       },
-      host: {device:'MacBook Pro',model:'Mac15,6',chip:'Apple M3 Pro',os:'macOS 15.5',silicon:true,zh:true,login:false,version:'0.2.0'},
+      host: {device:'MacBook Pro',model:'Mac15,6',chip:'Apple M3 Pro',os:'macOS 15.5',silicon:true,systemLanguage:'zh',login:false,version:'0.2.0'},
       config:{limit:80,lowerLimitDelta:5,disableChargingPreSleep:true,controlMagSafeLED:'enabled'},
       caps:{chargingControl:true,chargeControlMode:'legacy',sleepHooks:true,magSafeLED:true,adapterControl:true,calibration:true},
       calibration:{phase:'Idle',paused:false,canPause:false,canCancel:false},
@@ -86,7 +86,8 @@
     const now=new Date(2026,3,6,18,0).getTime();
     f.now=now;
     f.host.preview=true;
-    if(q.has('en')) f.host.zh=false;
+    if(q.has('en')) f.host.systemLanguage='en';
+    if(q.has('ja')) f.host.systemLanguage='ja';
     const history=q.has('empty')?[]:voltideHistory(now);
     f.store={history,prefs:{appearance:q.has('dark')?'dark':'light',heat:true},owner:'managed',
       log:[{time:now-33*60000,code:'connected'},{time:now-4*3600000,code:'reached',value:80}]};

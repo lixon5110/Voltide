@@ -44,6 +44,34 @@ static NSDictionary *powerSource(void) {
 static NSDictionary *dict(id val) { return [val isKindOfClass:NSDictionary.class] ? val : @{}; }
 static NSNumber *num(id val) { return [val isKindOfClass:NSNumber.class] ? val : nil; }
 
+// AppleSmartBattery has the instantaneous values on newer machines. IOPS
+// also publishes pack mV and signed mA for internal batteries on older Macs.
+// A zero current (e.g. while holding a limit) is a valid measurement.
+static BOOL validVoltage(NSNumber *mv) {
+    return mv && mv.doubleValue >= 1000 && mv.doubleValue <= 30000;
+}
+static BOOL validCurrent(NSNumber *ma) {
+    return ma && ma.intValue >= -50000 && ma.intValue <= 50000;
+}
+static void fillFromSource(NSMutableDictionary *out, NSDictionary *ps) {
+    if ((out[@"present"] && ![out[@"present"] boolValue]) ||
+        (ps[@kIOPSIsPresentKey] && ![ps[@kIOPSIsPresentKey] boolValue])) return;
+    NSNumber *mv = num(ps[@kIOPSVoltageKey]);
+    if (!validVoltage(out[@"millivolts"]) && validVoltage(mv)) out[@"millivolts"] = mv;
+    NSNumber *ma = num(ps[@kIOPSCurrentKey]);
+    if (!validCurrent(out[@"instantMilliamps"]) && !validCurrent(out[@"milliamps"]) && validCurrent(ma))
+        out[@"milliamps"] = @(ma.intValue);
+    if (!out[@"plugged"] && ps[@kIOPSPowerSourceStateKey])
+        out[@"plugged"] = @([ps[@kIOPSPowerSourceStateKey] isEqual:@kIOPSACPowerValue]);
+}
+#ifdef VT_RUNTIME_TEST
+NSDictionary *VTTestMeterSource(NSDictionary *raw, NSDictionary *source) {
+    NSMutableDictionary *out = [raw mutableCopy];
+    fillFromSource(out,source);
+    return out;
+}
+#endif
+
 static BOOL lidClosed(void) {
     io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
     if (!root) return NO;
@@ -59,8 +87,9 @@ NSDictionary *VTReadPower(void) {
     NSDictionary *power = dict(r[@"PowerTelemetryData"]);
     NSDictionary *adapter = dict(r[@"AdapterDetails"]);
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
-    out[@"present"] = @([num(ps[@kIOPSIsPresentKey]) ?: num(r[@"BatteryInstalled"])
-                           ?: @(ps.count > 0 || r.count > 0) boolValue]);
+    NSNumber *installed = num(r[@"BatteryInstalled"]), *visible = num(ps[@kIOPSIsPresentKey]);
+    out[@"present"] = @((ps.count || r.count) && (!installed || installed.boolValue) &&
+                         (!visible || visible.boolValue));
     out[@"charging"] = @([num(ps[@kIOPSIsChargingKey]) ?: num(r[@"IsCharging"]) boolValue]);
     out[@"full"] = @([num(r[@"FullyCharged"]) boolValue]);
     out[@"plugged"] = ps[@kIOPSPowerSourceStateKey] ? @([ps[@kIOPSPowerSourceStateKey] isEqual:@kIOPSACPowerValue])
@@ -81,6 +110,7 @@ NSDictionary *VTReadPower(void) {
     if (amps) out[@"milliamps"] = @(amps.intValue);
     NSNumber *instant = num(r[@"InstantAmperage"]);
     if (instant) out[@"instantMilliamps"] = @(instant.intValue);
+    fillFromSource(out,ps);
     out[@"cycles"] = num(r[@"CycleCount"]);
     out[@"adapter"] = num(adapter[@"Watts"]);
     out[@"minutes"] = num(ps[[out[@"charging"] boolValue] ? @kIOPSTimeToFullChargeKey : @kIOPSTimeToEmptyKey]);
@@ -130,7 +160,7 @@ NSDictionary *VTDevice(void) {
     }
     return @{@"model":model, @"device":device, @"chip":chip, @"silicon":@(isAppleSilicon()),
              @"os":[NSString stringWithFormat:@"macOS %ld.%ld.%ld",v.majorVersion,v.minorVersion,v.patchVersion],
-             @"zh":@([NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"]),
+             @"systemLanguage":VTSystemLanguage(NSLocale.preferredLanguages),
              @"version":[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"dev"};
 }
 
@@ -197,25 +227,28 @@ static id liveValue(io_registry_entry_t entry, CFStringRef key) {
 }
 - (NSDictionary *)read {
     if (!_battery) _battery = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
-    if (!_battery) return [self electric:@{}];
-    NSNumber *installed = num(liveValue(_battery, CFSTR("BatteryInstalled")));
-    NSNumber *mv = num(liveValue(_battery, CFSTR("Voltage")));
-    if ((installed && !installed.boolValue) || (!installed && !mv)) {
-        IOObjectRelease(_battery);
-        _battery = IO_OBJECT_NULL;
-        return [self electric:@{}];
-    }
     NSMutableDictionary *raw = [NSMutableDictionary dictionary];
+    NSNumber *installed = _battery ? num(liveValue(_battery, CFSTR("BatteryInstalled"))) : nil;
+    NSNumber *mv = _battery ? num(liveValue(_battery, CFSTR("Voltage"))) : nil;
+    if (!_battery || (installed && !installed.boolValue) || (!installed && !mv)) {
+        if (_battery) IOObjectRelease(_battery);
+        _battery = IO_OBJECT_NULL;
+        if (!installed) fillFromSource(raw,powerSource());
+        return [self electric:raw];
+    }
     raw[@"millivolts"] = mv;
     NSNumber *now = num(liveValue(_battery,CFSTR("InstantAmperage")));
-    if (now) raw[@"instantMilliamps"] = @(now.intValue);
-    if (!now || now.intValue < -50000 || now.intValue > 50000) {
+    if (validCurrent(now)) raw[@"instantMilliamps"] = @(now.intValue);
+    else {
         NSNumber *ma = num(liveValue(_battery,CFSTR("Amperage")));
-        if (ma) raw[@"milliamps"] = @(ma.intValue);
+        if (validCurrent(ma)) raw[@"milliamps"] = @(ma.intValue);
     }
     NSNumber *external = num(liveValue(_battery,CFSTR("ExternalConnected")));
+    if (external) raw[@"plugged"] = @(external.boolValue);
+    if (!validVoltage(mv) || (!raw[@"instantMilliamps"] && !raw[@"milliamps"]) || !external)
+        fillFromSource(raw,powerSource());
     NSDictionary *power = dict(liveValue(_battery,CFSTR("PowerTelemetryData")));
-    raw[@"plugged"] = @(external ? external.boolValue : [num(power[@"SystemPowerIn"]) doubleValue] > 0);
+    if (!raw[@"plugged"]) raw[@"plugged"] = @([num(power[@"SystemPowerIn"]) doubleValue] > 0);
     raw[@"loadMilliwatts"] = num(power[@"SystemLoad"]);
     raw[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
     raw[@"inputMillivolts"] = num(power[@"SystemVoltageIn"]);
@@ -235,20 +268,24 @@ NSString *VTMenuTitle(NSDictionary *state, NSDictionary *meter) {
     if ([style isEqual:@"both"] || [style isEqual:@"percent"]) return levelLabel(state);
     NSDictionary *labels = dict((meter ?: state[@"b"])[@"labels"]);
     NSString *line = labels[style] ?: labels[@"live"] ?: @"— V  — W";
+    if ([style isEqual:@"live"] && labels[@"liveZh"]) {
+        VTLanguage language = VTLanguageFor(prefs,state[@"host"]);
+        line = VTText(language,labels[@"liveZh"],line,labels[@"liveJa"] ?: line);
+    }
     if ([prefs[@"showLevel"] boolValue])
         return [NSString stringWithFormat:@"%@  %@",levelLabel(state),line];
     return line;
 }
-NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, BOOL chinese) {
+NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, VTLanguage language) {
     NSDictionary *m = meter ?: state[@"b"];
     NSDictionary *labels = dict(m[@"labels"]);
     NSNumber *ma = num(m[@"current"]);
     NSString *current = ma ? [NSString stringWithFormat:@"%+.2f A",ma.doubleValue/1000.] : @"— A";
     NSString *title = [NSString stringWithFormat:@"Voltide   %@\n%@   %@   %@\n%@   %@\n%@   %@",
-        levelLabel(state),chinese?@"电池":@"Battery",labels[@"battery"] ?: @"—",current,
-        chinese?@"系统功耗":@"System",labels[@"load"] ?: @"—",
-        chinese?@"适配器输入":@"Adapter",labels[@"adapter"] ?: @"—"];
+        levelLabel(state),VTText(language,@"电池",@"Battery",@"バッテリー"),labels[@"battery"] ?: @"—",current,
+        VTText(language,@"系统功耗",@"System",@"消費電力"),labels[@"load"] ?: @"—",
+        VTText(language,@"适配器输入",@"Adapter",@"アダプタ入力"),labels[@"adapter"] ?: @"—"];
     if ([m[@"estimatedLoad"] boolValue])
-        return [title stringByAppendingString:chinese?@"\n≈ 为估算值":@"\n≈ is an estimate"];
+        return [title stringByAppendingString:VTText(language,@"\n≈ 为估算值",@"\n≈ is an estimate",@"\n≈ は推定値です")];
     return title;
 }

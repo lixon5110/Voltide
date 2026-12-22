@@ -88,6 +88,8 @@ const run=async()=>{
   await page.locator('[data-select=statusStyle]').selectOption('battery');await idle();
   assert.equal(await text('.statusSample'),'12.14 V  +21.12 W');
   await act('showLevel');await act('meterInterval',2);
+  await page.locator('[data-select=statusStyle]').selectOption('inputVoltage');await idle();
+  assert.equal(await text('.statusSample'),'72%  20.11 V');
   await page.locator('[data-select=statusStyle]').selectOption('adapter');await idle();
   assert.equal(await text('.statusSample'),'72%  20.11 V  37.57 W');
   await act('appearance','dark');await act('go','overview');
@@ -127,7 +129,7 @@ const run=async()=>{
   await act('go','health');assert.ok(await page.locator('.emptyPlot').isVisible());
   await act('log');assert.ok(await page.locator('dialog').isVisible());await act('close');
   console.log('Charging, overrides, discharge, charts, schedules, calibration, language and data management passed');
-  for(const [width,height,q] of [[646,516,'?en'],[748,578,'?dark'],[700,551,'?native&en'],[658,533,'?exact'],[646,520,'?native&en&apple'],[748,578,'?missing&empty'],[646,516,'?intel&en&empty'],[880,700,'?desktop&empty'],[1240,870,'?firmware'],[646,516,'?en&mix']]){
+  for(const [width,height,q] of [[646,516,'?en'],[748,578,'?dark'],[700,551,'?native&en'],[658,533,'?exact'],[646,520,'?native&en&apple'],[748,578,'?missing&empty'],[646,516,'?intel&en&empty'],[880,700,'?desktop&empty'],[1240,870,'?firmware'],[646,516,'?en&mix'],[646,516,'?ja'],[646,516,'?ja&hold'],[646,516,'?ja&battery'],[646,516,'?ja&intel&empty'],[646,516,'?ja&missing&empty'],[646,516,'?ja&mix'],[690,563,'?ja&native&dark']]){
     await page.setViewportSize({width,height});await visit(q);
     await layout(q+' overview');
     if(q.includes('exact')){
@@ -148,6 +150,16 @@ const run=async()=>{
     }
     console.log('Layout',width,height,q);
   }
+  await visit('?ja');
+  assert.equal(await text('.state'),'充電中');
+  assert.equal(await text('.summary'),'80%まであと約16分');
+  await act('go','tasks');await act('editRule');
+  assert.deepEqual(await page.locator('.days button').allTextContents(),['月','火','水','木','金','土','日']);
+  await act('close');await act('go','settings');await audit('Japanese settings');
+  for(const [code,title] of [['en','Settings'],['zh','设置'],['ja','設定'],['auto','設定']]) {
+    await page.locator('[data-select=language]').selectOption(code);await idle();
+    assert.equal(await text('h1'),title);
+  }
   await page.setViewportSize({width:900,height:650});
   for (const q of ['?missing&empty','?intel&en&empty']) {
     await visit(q);
@@ -163,10 +175,32 @@ const run=async()=>{
   }
   await page.setViewportSize({width:402,height:280});
   await visit('?#menu');await layout('menu');
+  const collisions=await page.evaluate(()=>{
+    const bad=[];
+    for (const percent of [2,11,22,23,30,49,60,72,80,99,100]) {
+      state.b.percent=percent;paint();
+      for(let n=30;n<=100;n+=2) {
+        previewTarget(n);
+        const value=document.querySelector(percent<23?'.outsideLevel':'.levelSymbol').getBoundingClientRect();
+        const marker=document.querySelector('.limitMark').getBoundingClientRect();
+        if(value.right+2>marker.left&&value.left-2<marker.right) bad.push({percent,n});
+      }
+    }
+    return bad;
+  });
+  assert.deepEqual(collisions,[]);
+  await visit('?#menu');
   await act('pick');await act('pickLimit',90);assert.equal(await text('.limitValue'),'90%');
   await act('askDrain');await page.setViewportSize({width:402,height:324});
   await act('confirm');await act('stopDrain');await page.setViewportSize({width:402,height:280});
   await audit('menu');
+  await visit('?ja#menu');await layout('menu ja');await audit('Japanese menu');
+  await act('askDrain');await page.setViewportSize({width:402,height:324});
+  assert.match(await text('.dialogText'),/30分/);await layout('discharge dialog ja');
+  await act('close');await page.setViewportSize({width:402,height:280});
+  await visit('?ja&native#menu');await layout('menu ja native');
+  await visit('?ja&intel#menu');await layout('menu ja Intel');
+  await visit('?ja&missing#menu');await layout('menu ja first run');
   await visit('?en&dark#menu');await layout('menu en');
   await visit('?intel&en#menu');await layout('intel menu');
   await visit('?empty&missing#menu');await layout('setup menu');
@@ -206,7 +240,14 @@ const run=async()=>{
   await page.evaluate(()=>VoltideUI.live(Voltide.electric({plugged:true,loadMilliwatts:132200,inputMilliwatts:141000,millivolts:12550,milliamps:714})));
   await layout('high input');
   assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
-  console.log('Live readings, panel resizing, mixed power, no sensors and drag-to-limit passed.');
+  await page.setViewportSize({width:748,height:578});
+  for(const [q,reading] of [['?intel','12.14 V  电池 +21.12 W'],['?intel&en','12.14 V  Batt +21.12 W'],['?intel&ja','12.14 V  電池 +21.12 W']]) {
+    await visit(q);await act('go','settings');
+    await page.evaluate(()=>VoltideUI.live(Voltide.electric({plugged:true,millivolts:12140,milliamps:1740})));
+    assert.equal(await text('.statusSample'),reading);
+    assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
+  }
+  console.log('Live readings, fallback display, panel resizing, mixed power, no sensors and drag-to-limit passed.');
   assert.deepEqual(bad,[]);
   console.log('WebKit integration passed, including offline-only loading.');
 };

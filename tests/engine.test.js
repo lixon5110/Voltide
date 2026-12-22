@@ -312,10 +312,15 @@ test('instantaneous current, incoming supply and hybrid draw remain separate',()
 test('live sensor absence does not become a zero, an old sample or a rated adapter wattage',()=>{
   const hidden=electric({present:false,millivolts:12100,loadMilliwatts:12000});
   assert.equal(hidden.labels.live,'— V  — W');
-  assert.equal(electric({millivolts:11000,plugged:true,milliamps:100,adapter:67}).labels.live,'11.00 V  — W');
+  assert.equal(electric({millivolts:11980,plugged:true,milliamps:-250}).labels.live,'11.98 V  Batt −3.00 W');
+  const legacy=electric({millivolts:11000,plugged:true,milliamps:100,adapter:67});
+  assert.equal(legacy.labels.live,'11.00 V  Batt +1.10 W');
+  assert.equal(legacy.labels.liveZh,'11.00 V  电池 +1.10 W');
+  assert.equal(legacy.labels.load,'— W');
+  assert.equal(legacy.labels.input,'— W');
   assert.equal(electric({millivolts:0,milliamps:1000,loadMilliwatts:8105}).labels.voltage,'— V');
   assert.equal(electric({plugged:true,inputMilliwatts:12000}).labels.adapter,'— V  12.00 W');
-  assert.equal(electric({millivolts:10600,plugged:true,milliamps:20}).labels.live,'10.60 V  — W');
+  assert.equal(electric({millivolts:10600,plugged:true,milliamps:20}).labels.live,'10.60 V  Batt +0.21 W');
 });
 test('prior saves keep seven-column data and explicit menu choices across the upgrade',()=>{
   const old=[1000,52,30,-5,0,99,3];

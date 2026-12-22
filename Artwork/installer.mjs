@@ -7,9 +7,10 @@ mkdirSync('build',{recursive:true});
 const art=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 434" width="660" height="434">
 <rect width="660" height="434" fill="#f4f5f8"/>
 <g text-anchor="middle" fill="#25262a">
-  <text x="330" y="77" font-family="Nimbus Sans,Helvetica,Arial,sans-serif" font-size="35" letter-spacing="-1.4" font-weight="bold">Voltide</text>
-  <text x="330" y="113" font-family="Noto Sans CJK SC,sans-serif" font-size="16">将 Voltide 拖入“应用程序”</text>
-  <text x="330" y="136" font-family="Nimbus Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#60616b">Drag Voltide to Applications</text>
+  <text x="330" y="61" font-family="Nimbus Sans,Helvetica,Arial,sans-serif" font-size="35" letter-spacing="-1.4" font-weight="bold">Voltide</text>
+  <text x="330" y="98" font-family="Noto Sans CJK SC,sans-serif" font-size="14" fill="#54565d">将 Voltide 拖入“应用程序”</text>
+  <text x="330" y="121" font-family="Nimbus Sans,Helvetica,Arial,sans-serif" font-size="14" fill="#60616b">Drag Voltide to Applications</text>
+  <text x="330" y="144" font-family="Noto Sans CJK JP,sans-serif" font-size="14" fill="#54565d">Voltide を「アプリケーション」にドラッグ</text>
 </g>
 <g fill="#fff" stroke="#e8e9ec">
   <rect x="114" y="186" width="144" height="144" rx="34"/>

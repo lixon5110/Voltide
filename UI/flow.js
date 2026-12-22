@@ -25,10 +25,10 @@ function diagram(b,mini) {
   const mode=channelType(b), split=mode==='split', merge=mode==='merge', two=split||merge;
   const w=mini?370:634, rail=mini?50:98, gap=mini?5:7, left=rail+gap, right=w-left;
   const h=mini?(two?150:75):(two?162:118);
-  const def=t('系统功耗','System'), bat=t('电池','Battery'), ac=t('适配器','Adapter');
+  const def=t('system'), bat=t('battery'), ac=t('adapter');
   const srcName={mac:'Mac',cell:bat,cable:ac};
   const cellW=unitW(b.watts), loadW=unitW(b.load,b.estimatedLoad);
-  const label=`${bat} ${unitV(b.voltage)}  ${signedAmps(b.current)}  ${b.watts>0?t('充入','charging'):b.watts<0?t('放出','discharging'):''} ${cellW}  ${def} ${loadW}  ${ac} ${unitV(b.inputVoltage)}  ${unitW(b.input)}`;
+  const label=`${bat} ${unitV(b.voltage)}  ${signedAmps(b.current)}  ${b.watts>0?t('chargeDirection'):b.watts<0?t('dischargeDirection'):''} ${cellW}  ${def} ${loadW}  ${ac} ${unitV(b.inputVoltage)}  ${unitW(b.input)}`;
   if (mode==='empty') return `<div class="flowNoData">${icon('battery',26)}${why('noBattery')}</div>`;
   const number=v=>Math.round(v*10)/10;
   const text=(x,y,value,cls)=>`<text x="${x}" y="${number(y)}" class="${cls}" text-anchor="middle" dominant-baseline="central">${value}</text>`;
@@ -62,22 +62,26 @@ function diagram(b,mini) {
     paths+=endpoint(split?'right':'left',0,fork,rightMain,split?'':unitV(b.inputVoltage));
     paths+=endpoint(split?'right':'left',fork+gutter,h,'cell',mini?unitV(b.voltage):'');
     const a=[0,fork],b2=[fork+gutter,h],c=[pad,join-1],d=[join+1,h-pad];
-    paths+=ribbon(...(split?[...c,...a]:[...a,...c]),'system',tip1,mini?'':split?def:t('适配器输入','Adapter input'));
+    paths+=ribbon(...(split?[...c,...a]:[...a,...c]),'system',tip1,mini?'':split?def:t('adapterIn'));
     paths+=ribbon(...(split?[...d,...b2]:[...b2,...d]),split?'in':'out',tip2,
-      mini?'':split?t('充入电池','Into battery'):t('电池供电','From battery'));
+      mini?'':split?t('intoBattery'):t('fromBattery'));
   } else {
     const cell=mode==='battery';
     paths+=endpoint('left',0,h,cell?'cell':'cable',mini?'':unitV(cell?b.voltage:b.inputVoltage));
     paths+=endpoint('right',0,h,'mac','');
-    paths+=ribbon(0,h,0,h,cell?'out':'system',loadW,
-      mini?unitV(b.voltage)+'   '+signedAmps(b.current):def);
+    const fromCell=cell && b.load==null && b.watts<0;
+    const fromPlug=!cell && b.load==null && b.input>0;
+    const actual=fromCell?cellW:fromPlug?unitW(b.input):loadW;
+    const note=fromCell?t('fromBattery'):fromPlug?t('adapterIn'):
+      mini?unitV(b.voltage)+'   '+signedAmps(b.current):def;
+    paths+=ribbon(0,h,0,h,cell?'out':'system',actual,note);
   }
   const gradient=(key)=>`<linearGradient id="tint-${key}"><stop class="start"/><stop offset="1" class="finish ${key}"/></linearGradient>`;
   return `<svg class="flowArt ${mode}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${html(label)}">
     <title>${html(label)}</title><defs>${gradient('system')}${gradient('in')}${gradient('out')}</defs>${paths}</svg>`;
 }
 function flowBox(mini=false) {
-  return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(mini?'window':'go','health')} title="${t('查看电池数据','View battery details')}" aria-label="${t('打开电池数据','Open battery details')}">${diagram(state.b,mini)}</button>`;
+  return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(mini?'window':'go','health')} title="${t('viewData')}" aria-label="${t('openData')}">${diagram(state.b,mini)}</button>`;
 }
 function meterMark(b) {
   if(!b.present) return '';
@@ -96,7 +100,8 @@ function toolbarValue() {
   const pct=b.present?b.percent+'%':'—';
   if(['icon','both','percent'].includes(p.statusStyle))
     return (p.statusStyle==='percent'?'':icon('battery',18))+(p.statusStyle==='icon'?'':pct);
-  return (p.showLevel?pct+'  ':'')+b.labels[p.statusStyle];
+  const title=VTStrings.meterLabel(locale,b.labels,p.statusStyle);
+  return (p.showLevel?pct+'  ':'')+title;
 }
 function live(frame) {
   if(!state || !frame?.labels) return;

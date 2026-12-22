@@ -42,11 +42,11 @@ void VTStartProbe(VTProbeView show) {
         [ctx evaluateScript:[NSString stringWithContentsOfURL:src encoding:NSUTF8StringEncoding error:nil]];
     }
     JSValue *json = [ctx evaluateScript:
-       @"const models=[[],['dark'],['hold'],['battery'],['mix'],['intel','en']].map(options=>{"
+       @"const models=[[],['dark'],['hold'],['battery'],['mix'],['intel','en'],['ja'],['en']].map(options=>{"
         " const f=voltidePreview(new Set(options));return f.run()"
         "});JSON.stringify(models)"];
     NSArray *models = VTParse(json.toString);
-    if (models.count != 6) fail(ctx.exception.toString ?: @"JSCore sample unavailable");
+    if (models.count != 8) fail(ctx.exception.toString ?: @"JSCore sample unavailable");
     NSString *match = @"document.querySelector('.percent').textContent.trim()==='72%' && "
                        "document.querySelector('.limitValue').textContent==='80%' && ";
     NSString *main = [match stringByAppendingString:
@@ -59,6 +59,12 @@ void VTStartProbe(VTProbeView show) {
     NSArray *frames = @[
         @{@"model":models[0],@"name":@"overview",@"check":[main stringByAppendingString:@"'light'"]},
         @{@"model":models[1],@"name":@"dark",@"check":[main stringByAppendingString:@"'dark'"]},
+        @{@"model":models[6],@"name":@"ja",@"check":[main stringByAppendingString:
+          @"'light' && document.documentElement.lang==='ja' && document.querySelector('.state').textContent==='充電中'"]},
+        @{@"model":models[7],@"name":@"en",@"check":[main stringByAppendingString:
+          @"'light' && document.documentElement.lang==='en' && document.querySelector('.state').textContent==='Charging'"]},
+        @{@"model":models[6],@"name":@"ja-menu",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===280 && document.querySelector('.menuTop').textContent.includes('今回だけ満充電')"]},
         @{@"model":models[0],@"name":@"menu",@"panel":@YES,@"check":[panel stringByAppendingString:
           @"innerHeight===280 && document.querySelectorAll('.ribbon').length===2 && document.querySelector('.flowValue').textContent==='16.45 W'"]},
         @{@"model":models[2],@"name":@"ac",@"panel":@YES,@"check":[panel stringByAppendingString:

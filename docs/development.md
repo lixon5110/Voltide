@@ -1,6 +1,6 @@
 # Building and testing Voltide
 
-[简体中文使用手册](guide.md) · [English overview](../README.en.md) · [Workflow](../.github/workflows/macos.yml)
+[简体中文](guide.md) · [User guide](guide.en.md) · [日本語](guide.ja.md) · [Workflow](../.github/workflows/macos.yml)
 
 ## Build a universal application
 
@@ -21,9 +21,11 @@ bash scripts/package.sh
 (cd dist && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
-The packaging script checks the disk image, mounts it read-only, expands the ZIP in a temporary directory, verifies the signatures and both architectures, then compares the executables with the original. The standalone preview, when present, is checksummed separately.
+Packaging keeps the universal app and creates two signed, single-architecture copies with `lipo`. For each of `arm64`, `intel-x86_64` and `universal`, it verifies the disk image, mounts it read-only, expands the ZIP into a temporary directory, verifies signatures and architectures, then compares the executables and property lists with the original. A complete release includes the six packages, the offline preview and a checksum file covering those seven downloads.
 
-The GitHub release also includes an illustrated Finder window with icon positions and standard and Retina backgrounds. For that variant use Python 3.12 and the pinned packaging tools. They stay in the build directory.
+On a clean GitHub-hosted macOS runner, `--launch-test` copies the app matching the host CPU out of the mounted DMG. [The launch check](../tests/launch.m) starts that production executable and watches for a visible main window before requesting a standard quit. It refuses to run with an existing service or state file. Hosted Macs do not verify physical battery behavior.
+
+The GitHub release also includes a trilingual Finder window with icon positions and standard and Retina backgrounds. For that variant use Python 3.12 and the pinned packaging tools. They stay in the build directory.
 
 ```sh
 python3 -m venv build/image-tools
@@ -32,20 +34,28 @@ python3 -m pip install --only-binary=:all: --require-hashes -r scripts/dmg-requi
 bash scripts/package.sh --artwork
 ```
 
-To regenerate the illustration files use `node Artwork/coast.mjs` followed by `node Artwork/installer.mjs`. Run `python3 Artwork/icon.py` to regenerate the app icon. The last two commands use Inkscape. Pre-rendered assets are included in the repository.
+Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds. Run `python3 Artwork/icon.py` to regenerate the app icon. The last two commands use Inkscape. Pre-rendered assets are included in the repository.
 
 ## Application boundaries
 
 | Location | Responsibility |
 | --- | --- |
 | [Native/App.m](../Native/App.m) | AppKit window, status item, popover, native confirmations, login item, notifications, CSV file picker and the validated WebKit message handler. |
-| [Native/Power.m](../Native/Power.m) | Read-only IOKit and IOPS measurements, service discovery and JSON conversion. The main app never writes SMC keys. |
+| [Native/Power.m](../Native/Power.m) | IOKit and internal-battery IOPS readings, native menu titles, service discovery and JSON conversion. The main app never writes SMC keys. |
 | [Native/Runtime.m](../Native/Runtime.m) | Private JavaScriptCore context on a serial queue, atomic saves, and the two fixed administrator actions. |
 | [Core/engine.js](../Core/engine.js) | Measurement normalization, capability gates, read-back, temporary override recovery, weekly schedules and history retention. |
 | [Native/LocalHTTP.c](../Native/LocalHTTP.c) | Allowed methods, routes and payloads over local Unix sockets. No redirects or proxy. Responses are capped at 64 KiB. |
-| [UI](../UI) | Local HTML, original SVG scenery, styles and presentation logic in a nonpersistent WKWebView. UI messages describe user intents. They cannot supply shell commands, service paths or arbitrary URLs. |
+| [UI](../UI) | Local HTML, SVG power paths, three-language strings, styles and presentation logic in a nonpersistent WKWebView. UI messages describe user intents. They cannot supply shell commands, service paths or arbitrary URLs. |
 | [Service](../Service) | The two fixed scripts are embedded into the native binary at build time by [embed.py](../scripts/embed.py). |
 | [tests](../tests) | Simulated sensors, protocol tests, offline preview, WebKit checks and the separate AppKit rendering probe. These fixtures are excluded from the distribution app. |
+
+### Live readings and languages
+
+The serial meter queue owns its own JavaScriptCore context. Once every 1, 2 or 5 seconds it reads a small set of properties from `AppleSmartBattery`. It falls back to the internal IOPS power source for missing voltage or current. It prefers `InstantAmperage` and preserves a real zero. The fast path calls only `electric`. It never executes a charging command or records history. The menu bar and visible views receive changed readings. Screen sleep stops this timer. A separate 15-second policy loop handles service state and five-minute history samples.
+
+Battery watts equal millivolts times signed milliamps divided by one million. Direct `SystemLoad` and `SystemPowerIn` take priority. If needed, Voltide derives input from the adapter's measured voltage and current, and estimates system demand from input minus signed battery power. On battery alone, the discharge rate can estimate demand. An estimate gets `≈` on screen. When system demand is unavailable the default meter explicitly labels battery watts. Missing fields stay empty in CSV.
+
+The app supports `zh`, `en` and `ja`. [Native language selection](../Native/VTLanguage.h) finds the first supported preferred language. The device descriptor carries that choice to WebKit. [UI messages](../UI/strings.js) group three translations per key and support numbered arguments for natural word order. Alerts, notifications, menus and tooltips use the same language preference. The tests check argument parity, system fallback and preference persistence. Preview controls are localized separately in [the offline shell](../tests/preview.html).
 
 ### Optional charging service
 
@@ -80,6 +90,7 @@ npx playwright install webkit
 npm run test:ui
 node tests/preview.cjs
 npm run capture
+node tests/status.cjs
 ```
 
 On Linux, WebKit may require extra system packages. Playwright documents them under `npx playwright install --with-deps webkit`. Screenshots appear in `build/shots/`. The tests navigate the app, exercise settings and controls, inspect keyboard and pointer interaction, run automated axe checks and detect layout overflow across screen sizes. The preview test verifies state sharing between the main window and menu, checks for HTTP requests and confirms system-only commands stay inert.
@@ -91,7 +102,7 @@ bash scripts/build.sh --ui-test
 build/VoltideProbe.app/Contents/MacOS/Voltide
 ```
 
-This runs a separate bundle with sample data, takes snapshots of the actual WKWebView in both appearances and the status item popover, and exits. It never connects to a charging service.
+This runs a separate bundle with sample data, checks AppKit menus and status item text, captures the WKWebView and popover in three languages, and exits. It never connects to a charging service.
 
 ### Test the real protocol against simulated firmware
 
@@ -110,8 +121,8 @@ Verify the app on an expendable test account with an attended, compatible MacBoo
 
 ## Staging a GitHub release
 
-1. Wait for the macOS workflow to pass on the intended push to `main`. Review a single universal artifact, including the mounted disk image, both architectures, the preview and all three hashes in `SHA256SUMS.txt`. The two runners produce independent builds. Keep the four files from one artifact together.
-2. Create a draft with a semantic version such as `v0.1.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
+1. Wait for the macOS workflow to pass on the intended push to `main`. Review one `Voltide-packages-macos-*` artifact, including the three disk images and ZIPs, the preview and all seven hashes in `SHA256SUMS.txt`. The two runners produce independent builds. Keep the eight files from one artifact together.
+2. Create a draft with a semantic version such as `v0.2.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
 3. Update [the staging manifest](../releases/draft.json) with the draft ID, source commit, run and artifact IDs, the SHA-256 of the downloaded artifact archive and the SHA-256 of its `SHA256SUMS.txt` file. Review the change before merging it to `main`.
 4. [The staging workflow](../.github/workflows/stage-release.yml) checks the build provenance and hashes before attaching files to that draft. It does not run the archived app, replace existing files, create a tag or publish the release. Re-running it can resume an interrupted upload if the existing files match.
-5. Compare the four GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.
+5. Compare the eight GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.

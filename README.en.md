@@ -1,60 +1,69 @@
-<p align="center"><img src="UI/mark.svg" width="82" height="82" alt=""></p>
-<h1 align="center">Voltide</h1>
-<p align="center">A MacBook battery manager for your menu bar. Set a limit at your desk and top up before you leave.</p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a></p>
+
+<h1 align="center"><img src="UI/mark.svg" width="36" height="36" alt=""> Voltide</h1>
+<p align="center">See live volts and watts in the Mac menu bar. Click to see where the power goes.</p>
+
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.1.0/Voltide-0.1.0-universal.dmg"><strong>Download for Mac</strong></a> ·
-  <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.1.0">Release notes and checksums</a> ·
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.1.0/Voltide-preview.html">Offline demo</a> ·
-  <a href="README.md">简体中文</a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Download the Apple silicon ARM64 DMG"></a>
+  &nbsp;
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Download the Intel x86_64 DMG"></a>
+</p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.dmg">Universal DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-preview.html">Offline preview</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.2.0">v0.2.0 beta</a></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-en-dark.png">
+    <img src="docs/images/status-en.png" width="528" alt="Sample readings. The menu bar shows 12.14 V and 16.45 W. The adapter supplies 37.57 W and the battery receives 21.12 W.">
+  </picture>
 </p>
 
+## Pick a download
+
+Voltide supports **MacBooks running macOS 13 or later**. In the Apple menu , choose **About This Mac** and look for Chip or Processor. Every build includes English, Japanese and Simplified Chinese. Voltide follows your system language by default. To switch, press `⌘,` and choose **General → Language**.
+
+| About This Mac | Architecture | Installer | Archive |
+| --- | --- | --- | --- |
+| Apple silicon, such as M1, M2, M3 or M4 | ARM64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-arm64.zip) |
+| Intel processor | x86_64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-intel-x86_64.zip) |
+| Unsure, or using both kinds of Mac | Universal | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/Voltide-0.2.0-universal.zip) |
+
+Open the disk image, drag **Voltide** to **Applications** and launch it. Monitoring needs no administrator privileges. **Intel Macs support live readings, history, CSV export and alerts.** Charge control requires a compatible Apple silicon MacBook and an optional service. We recommend macOS 15 or later for that service.
+
+> This public beta has an ad hoc signature. It has no Apple Developer ID signature or notarization. Check the source and [SHA-256 checksums](https://github.com/lixon5110/Voltide/releases/download/v0.2.0/SHA256SUMS.txt). If macOS blocks the app and you trust the download, follow [Apple’s instructions](https://support.apple.com/en-us/102445) or [build from source](docs/development.md).
+
+## Read the menu bar
+
+By default, Voltide reads **battery voltage in V** and **system power in W** once per second. Hover over the numbers to see battery current, signed battery power and adapter input. Click the numbers to open the panel. Click a power path to see more data. Right-click the menu bar item or use the four-square button to open the window. Closing the window leaves the meter running.
+
+- In **Settings → Menu bar**, pair voltage with battery or adapter watts, show a single value or add the battery percentage. Choose a 1, 2 or 5 second interval. Hardware sensors can update more slowly.
+- **Battery watts** are positive when charging and negative when discharging. If system power is unavailable, the default pair labels the alternate reading **Batt**. `≈` marks an estimate and `—` means no reading is available.
+- **Data** shows voltage, charge level, temperature and three power readings over 6 hours, 24 hours or 7 days. It also shows capacity, cycle count and estimated battery health. Sensor availability varies by model.
+
+## Control charging
+
+On a compatible Mac, quit any other charge managers and open **Settings → Charging service → Install**. After your confirmation, macOS asks for administrator approval. Voltide downloads [batt 0.10.0](https://github.com/charlie0129/batt/releases/tag/v0.10.0) from GitHub, verifies its checksums and installs it as a root service that starts at boot. Local administrators can control the service. Voltide can also connect to a compatible external installation of batt 0.10.x.
+
+- Drag the marker or click **Limit** to choose a preset. The initial limit is 80%. In direct mode, charging resumes below 75%. Set the limit to 100% to release it.
+- Choose **Top Up** for one full charge. The usual limit returns afterward. You can schedule a top-up or limit change by day and time.
+- Depending on the hardware, you can adjust the recharge gap, pause charging at high temperatures, start a timed discharge, and manage sleep and MagSafe light behavior. Calibration is experimental. It can take hours and causes extra battery wear.
+
+<details>
+<summary>See the main window and settings</summary>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-dark.png">
-  <img src="docs/images/en.png" alt="Voltide shows the battery level, limit, recharge range, health, temperature, power and recent history.">
+  <img src="docs/images/en.png" width="748" alt="Overview showing charge limit, power flow, current and temperature">
 </picture>
+<p><img src="docs/images/en-settings.png" width="748" alt="Settings for the menu bar, language, service and history"></p>
+</details>
 
-**v0.1.0 is a public beta for macOS 13 or later.** The universal app runs on Apple silicon and Intel. Charge controls require a compatible Apple silicon MacBook and an optional [batt service](https://github.com/charlie0129/batt/tree/v0.10.0). Availability depends on firmware and macOS. Intel MacBooks support monitoring, charts, CSV export and alerts.
+Screenshots and the offline preview use sample data. Download the HTML file and open it in a browser to try the controls without changing your Mac. The release checks cover app launch and rendering on macOS runners for both architectures. Protocol tests use simulated firmware. Charging, discharge and temperature protection still need validation on physical MacBooks.
 
-## Get started
+## Privacy and removal
 
-1. Open the DMG, drag Voltide to **Applications** and launch it from there. Click its menu bar icon for quick controls or right-click for the main window.
-2. Monitoring works without an administrator prompt. To hear from Voltide at a particular charge level, enable alerts under **Settings → Notifications**. In monitor mode, charging continues after the alert.
-3. For hardware control, quit other charge managers and check your system battery settings. Choose **Settings → Charging service → Install**. Review the permissions and approve the macOS prompt only if you want to install the service. The initial limit is 80%. In direct mode, charging resumes below 75%.
+No account is required. By default, Voltide records a sample every five minutes and keeps seven days of readings and the last 60 events on this Mac. You can pause history, export a CSV or clear records in Settings. Preferences live in `~/Library/Application Support/Voltide/state.json`.
 
-This build is ad hoc signed and has no Developer ID signature or Apple notarization. If Gatekeeper intervenes, verify the source and [SHA-256 checksums](https://github.com/lixon5110/Voltide/releases/download/v0.1.0/SHA256SUMS.txt). If you trust the app, Apple's [instructions](https://support.apple.com/en-us/102445) explain the per-app **Open Anyway** option in System Settings → Privacy & Security. Another option is to build from source.
+Alerts, schedules and temperature protection run while the app is open, even with the window closed. Quitting stops those features. A limit or calibration managed by the background service may continue. Before deleting the app, cancel calibration, restore adapter power, set the limit to 100% and remove the managed service under **Settings → Charging service**. Manage an external service through its original installer.
 
-## Charging and monitoring
+[User guide and troubleshooting](docs/guide.en.md) · [Build and test](docs/development.md) · [GitHub Actions](https://github.com/lixon5110/Voltide/actions/workflows/macos.yml)
 
-| Feature | Behavior |
-| --- | --- |
-| Charge limit | Use presets or the slider. Setting 100% releases the limit. Native mode may offer only specific targets. |
-| Sailing mode | Set the gap between the upper limit and recharge point on supported hardware. |
-| Top up once | Charge to full for a trip and keep the usual limit for later. Schedule a top-up or a new limit by weekday and local time. |
-| Discharge | Confirm a target of at least 20%. Voltide restores adapter power at the target or a service deadline of 5, 15 or 30 minutes, whichever comes first. Keep the lid open. |
-| Heat protection | In direct mode, temporarily lower the cap at the selected temperature. Restore the previous limit after a 3 °C drop. |
-| Insights | Inspect power flow, temperature, cycles, estimated health, capacity, current and voltage. Explore 6 hours, 24 hours or 7 days of records. |
-| Optional controls | MagSafe LED, sleep behavior and experimental calibration depend on device support. Calibration may take hours and adds wear. It cannot recover lost capacity. |
-
-The app has English and Simplified Chinese interfaces and light, dark and automatic appearances. The screenshots and offline demo use sample data. The Mac app uses IOKit readings and marks unavailable values with a dash.
-
-## What runs on this Mac
-
-- Installation downloads batt 0.10.0 from its upstream GitHub release. Voltide checks the archive and executable against pinned SHA-256 values. The launch daemon runs as root at boot. Local administrators can access its Unix socket. The app can also connect to a compatible external batt 0.10.x daemon.
-- Close the window to keep schedules, heat protection and alerts active. Quitting Voltide stops those features. A saved limit or a calibration session can continue in the background. Manual discharge has a service deadline and Voltide requests restoration on sleep or quit.
-- Readings stay in `~/Library/Application Support/Voltide/state.json`. Voltide samples every five minutes and keeps seven days of readings and up to 60 events. Pause recording, clear records or export a CSV in Settings.
-- To uninstall, cancel any calibration, restore wall power and remove the managed service in **Settings → Charging service**. Turn off login launch, clear records if desired, quit and remove the application. Deleting the app alone leaves its service installed.
-
-## Build
-
-Use a Mac with Xcode Command Line Tools and Python 3. A normal build requires no third-party package manager and does not install a service.
-
-```sh
-git clone https://github.com/lixon5110/Voltide.git
-cd Voltide
-bash scripts/build.sh
-open build/Voltide.app
-```
-
-Use `bash scripts/package.sh` for the DMG and ZIP. With Node.js 22+, run `bash scripts/check.sh` for the policy, transport and native smoke tests. See [development notes](docs/development.md) for the offline preview, WebKit and protocol tests.
-
-Voltide is an independent project. [batt](https://github.com/charlie0129/batt/releases/tag/v0.10.0) is distributed separately under [GPL v2](https://github.com/charlie0129/batt/blob/v0.10.0/LICENSE). [Lucide license](UI/Lucide-LICENSE.txt) · [Original artwork](Artwork).
+Voltide is an independent project. [batt](https://github.com/charlie0129/batt/tree/v0.10.0) is distributed separately under [GPL v2](https://github.com/charlie0129/batt/blob/v0.10.0/LICENSE). See the [Lucide icon license](UI/Lucide-LICENSE.txt) and [artwork sources](Artwork).

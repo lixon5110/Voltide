@@ -39,6 +39,7 @@ check_bundle() {
     fi
     test -f "$contents/Resources/UI/index.html"
     test -f "$contents/Resources/UI/flow.js"
+    test -f "$contents/Resources/UI/strings.js"
     test ! -e "$contents/Resources/fixture.js"
     test ! -e "$contents/Resources/demo.js"
     cmp "$source/Contents/MacOS/Voltide" "$contents/MacOS/Voltide"

@@ -60,9 +60,9 @@ button:disabled,input:disabled,select:disabled{opacity:.48;cursor:default}
 .levelMeter.charge{--fill:var(--charge)}.levelMeter.hold{--fill:var(--hold)}
 .levelTrack{height:26px;position:relative;overflow:hidden;border-radius:20px;width:100%;background:var(--bar);box-shadow:0 1px 5px #12213a10,inset 0 0 0 .75px #78798132}
 .levelFill{display:flex;align-items:center;justify-content:center;width:var(--pct);background:var(--fill);height:100%;border-radius:20px;color:var(--bar-ink);box-shadow:inset 0 0 0 .75px #ffffff50;transition:width .25s var(--ease),background .25s}
-.levelSymbol{display:flex;gap:4px;align-items:center;justify-content:center;overflow:hidden;font-size:12px;font-weight:600}
+.levelSymbol{position:absolute;left:var(--mid);transform:translateX(-50%);display:flex;gap:4px;align-items:center;justify-content:center;overflow:hidden;font-size:12px;font-weight:600}
 .levelSymbol svg{flex:none}
-.outsideLevel{position:absolute;inset:0;display:grid;place-items:center;font-weight:560;font-size:12px}
+.outsideLevel{position:absolute;top:0;bottom:0;left:var(--mid);transform:translateX(-50%);display:grid;place-items:center;font-weight:560;font-size:12px}
 .levelTrack:has(.outsideLevel) .levelSymbol{visibility:hidden}
 .limitMark{position:absolute;width:5px;height:35px;left:clamp(0px,calc(var(--limit) - 2.5px),100% - 3px);background:var(--marker);border-radius:10px;box-shadow:0 1px 2px #0001;pointer-events:none;transition:width .15s,background .15s}
 .levelMeter:hover .limitMark{background:var(--text)}
@@ -320,3 +320,7 @@ input[type=time]{padding-inline:12px}
 .levelSymbol:has(.percent){flex-shrink:0}
 .compact .levelSymbol .percent{line-height:1.3}
 @media(prefers-reduced-motion:no-preference){.levelFill{transition:width .28s var(--ease),background .22s ease}}
+html:lang(ja){font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,"Hiragino Sans","Noto Sans CJK JP",sans-serif;line-break:strict}
+html:lang(ja) .navitem{padding-inline:10px}
+html:lang(ja) .menuTop{font-size:13px}
+html:lang(ja) .summary,html:lang(ja) .rowText p{overflow-wrap:anywhere}

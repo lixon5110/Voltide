@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <IOKit/ps/IOPSKeys.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #import "Power.h"
 #import "Runtime.h"
@@ -34,9 +35,29 @@ int main(void) {
         NSDictionary *testMenu = @{@"b":@{@"present":@YES,@"percent":@80},
             @"prefs":@{@"statusStyle":@"adapter",@"showLevel":@YES}};
         if (![VTMenuTitle(testMenu,live) isEqual:@"80%  20.12 V  22.91 W"]) return 12;
-        if (![VTMeterTooltip(testMenu,live,YES) containsString:@"−3.40 W"]) return 13;
+        if (![VTMeterTooltip(testMenu,live,VTChinese) containsString:@"−3.40 W"]) return 13;
         if (![VTMenuTitle(@{},[meter electric:@{}]) isEqual:@"— V  — W"]) return 14;
         if (![meter read][@"labels"][@"live"]) return 15;
+        NSDictionary *legacy = @{@kIOPSVoltageKey:@11980,@kIOPSCurrentKey:@(-250),
+            @kIOPSPowerSourceStateKey:@kIOPSACPowerValue,@kIOPSIsPresentKey:@YES};
+        NSDictionary *frame = [meter electric:VTTestMeterSource(@{},legacy)];
+        if (![VTMenuTitle(@{},frame) isEqual:@"11.98 V  Batt −3.00 W"]) return 16;
+        if (![VTMenuTitle(@{@"host":@{@"systemLanguage":@"zh"}},frame) isEqual:@"11.98 V  电池 −3.00 W"]) return 17;
+        NSDictionary *valid = @{@"instantMilliamps":@0,@"millivolts":@12000,@"plugged":@NO};
+        if (![VTTestMeterSource(valid,legacy) isEqual:valid]) return 18;
+        frame = [meter electric:VTTestMeterSource(@{@"millivolts":@0,@"milliamps":@62000},legacy)];
+        if (![frame[@"labels"][@"load"] isEqual:@"— W"] || ![frame[@"current"] isEqual:@(-250)]) return 19;
+        if (VTTestMeterSource(@{@"present":@NO},legacy)[@"millivolts"]) return 20;
+        if (VTTestMeterSource(@{},@{@kIOPSIsPresentKey:@NO,@kIOPSVoltageKey:@12140}).count) return 21;
+        if (![VTSystemLanguage(@[@"fr-FR",@"ja-JP",@"en-US"]) isEqual:@"ja"]) return 22;
+        if (![VTSystemLanguage(@[@"zh_Hans_CN",@"ja"]) isEqual:@"zh"]) return 23;
+        if (![VTSystemLanguage(@[@"ko-KR"]) isEqual:@"en"]) return 24;
+        NSDictionary *ja = @{@"systemLanguage":@"ja"};
+        if (VTLanguageFor(@{@"language":@"auto"},ja) != VTJapanese ||
+            VTLanguageFor(@{@"language":@"en"},ja) != VTEnglish) return 25;
+        if (![VTMenuTitle(@{@"host":ja},frame) isEqual:@"11.98 V  電池 −3.00 W"]) return 26;
+        if (![VTMeterTooltip(testMenu,live,VTJapanese) containsString:@"消費電力   27.00 W"]) return 27;
+        NSLog(@"English, Japanese, Simplified Chinese and system language selection passed.");
         NSLog(@"Read-only live meter, menu bar labels, power direction and sensor loss passed.");
         VTRuntime *runtime = [[VTRuntime alloc] init];
         if (!runtime) return 5;

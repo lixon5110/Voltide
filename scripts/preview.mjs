@@ -23,7 +23,7 @@ if(!window.voltidePanel) {
   lights.style.cssText='position:fixed;left:17px;top:15px;width:12px;height:12px;border-radius:50%;pointer-events:none;background:#ff6058;box-shadow:20px 0 #ffbd44,40px 0 #27c840';
   document.body.append(lights);
 }`;
-const scripts=['icons','components','flow','charts','views','app'].map(n=>script(read('UI/'+n+'.js')
+const scripts=['icons','strings','components','flow','charts','views','app'].map(n=>script(read('UI/'+n+'.js')
   .replaceAll('window.webkit?.messageHandlers?.voltide','window.previewBridge')
   .replaceAll('mark.svg',mark))).join('\n');
 child=child.replace('</body>',()=>script(bridge)+scripts+'</body>');
@@ -31,7 +31,7 @@ const page=read('tests/preview.html')
   .replaceAll('APP_MARK',mark)
   .replace('</head>',()=>'<script type="text/plain" id="icon-license">'+read('UI/Lucide-LICENSE.txt')+'</script></head>')
   .replace('DOCUMENT_BASE64',Buffer.from(child,'utf8').toString('base64'))
-  .replace('<!-- engine -->',()=>script(read('Core/engine.js'))+script(read('tests/fixture.js')));
+  .replace('<!-- engine -->',()=>script(read('Core/engine.js'))+script(read('UI/strings.js'))+script(read('tests/fixture.js')));
 mkdirSync('dist',{recursive:true});
 writeFileSync('dist/Voltide-preview.html',page);
 console.log('Built dist/Voltide-preview.html');
