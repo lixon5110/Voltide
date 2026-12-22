@@ -107,3 +107,11 @@ The test checks the exact upstream commit, overlays a test file using Go's `-ove
 ## Before a hardware rollout
 
 Verify the app on an expendable test account with an attended, compatible MacBook. Compare reported values with System Information, observe a real stop and recharge cycle, verify temporary top-up cancellation, check lid and sleep behavior, and confirm restoration and removal. Keep a power adapter available. Only evaluate calibration separately if warranted. Record firmware, model, macOS and service versions when reporting a problem. Omit serial numbers, file paths containing a username and other identifying data.
+
+## Staging a GitHub release
+
+1. Wait for the macOS workflow to pass on the intended push to `main`. Review a single universal artifact, including the mounted disk image, both architectures, the preview and all three hashes in `SHA256SUMS.txt`. The two runners produce independent builds. Keep the four files from one artifact together.
+2. Create a draft with a semantic version such as `v0.1.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
+3. Update [the staging manifest](../releases/draft.json) with the draft ID, source commit, run and artifact IDs, the SHA-256 of the downloaded artifact archive and the SHA-256 of its `SHA256SUMS.txt` file. Review the change before merging it to `main`.
+4. [The staging workflow](../.github/workflows/stage-release.yml) checks the build provenance and hashes before attaching files to that draft. It does not run the archived app, replace existing files, create a tag or publish the release. Re-running it can resume an interrupted upload if the existing files match.
+5. Compare the four GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.

@@ -1,0 +1,105 @@
+name: Attach verified files to a release draft
+
+on:
+  push:
+    branches: [main]
+    paths: ['releases/draft.json']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: voltide-stage-release
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the selected build and draft
+        id: source
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const assert = require('node:assert/strict')
+            const {repos, actions} = github.rest
+            const {data: file} = await repos.getContent({
+              ...context.repo, path: 'releases/draft.json', ref: context.sha
+            })
+            const m = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'))
+            assert.match(m.tag, /^v\d+\.\d+\.\d+$/)
+            for (const id of [m.release, m.run, m.artifact]) assert(Number.isSafeInteger(id) && id > 0)
+            assert.match(m.commit, /^[a-f0-9]{40}$/)
+            assert.match(m.checksumsSHA256, /^[a-f0-9]{64}$/)
+            const {data: run} = await actions.getWorkflowRun({...context.repo, run_id: m.run})
+            assert.equal(run.head_repository.id, run.repository.id)
+            assert.equal(run.head_branch, 'main')
+            assert.equal(run.event, 'push')
+            assert.equal(run.path, '.github/workflows/macos.yml')
+            assert.equal(run.conclusion, 'success')
+            assert.equal(run.head_sha, m.commit)
+            const {data: a} = await actions.getArtifact({...context.repo, artifact_id: m.artifact})
+            assert.equal(a.workflow_run.id, m.run)
+            assert.equal(a.digest, 'sha256:' + m.archiveSHA256)
+            assert.match(a.name, /^Voltide-universal-macos-/)
+            assert(!a.expired)
+            const {data: draft} = await repos.getRelease({...context.repo, release_id: m.release})
+            assert(draft.draft && draft.tag_name === m.tag && draft.target_commitish === m.commit)
+            core.setOutput('run', m.run)
+            core.setOutput('artifact', m.artifact)
+            core.setOutput('manifest', JSON.stringify(m))
+
+      - name: Download only the approved artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          artifact-ids: ${{ steps.source.outputs.artifact }}
+          path: stage
+          digest-mismatch: error
+
+      - name: Compare all checksums and attach missing files
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          MANIFEST: ${{ steps.source.outputs.manifest }}
+        with:
+          script: |
+            const assert = require('node:assert/strict')
+            const fs = require('node:fs')
+            const hash = data => require('node:crypto').createHash('sha256').update(data).digest('hex')
+            const m = JSON.parse(process.env.MANIFEST)
+            const base = 'Voltide-' + m.tag.slice(1) + '-universal'
+            const types = new Map([
+              [base + '.dmg', 'application/x-apple-diskimage'], [base + '.zip', 'application/zip'],
+              ['Voltide-preview.html', 'text/html'], ['SHA256SUMS.txt', 'text/plain']
+            ])
+            assert.deepEqual(fs.readdirSync('stage').sort(), [...types.keys()].sort())
+            const files = new Map()
+            for (const name of types.keys()) {
+              assert(fs.lstatSync('stage/' + name).isFile())
+              files.set(name, fs.readFileSync('stage/' + name))
+            }
+            const sums = files.get('SHA256SUMS.txt')
+            assert.equal(hash(sums), m.checksumsSHA256)
+            const expected = [...files].filter(([name]) => name !== 'SHA256SUMS.txt')
+              .map(([name, data]) => hash(data) + '  ' + name).sort()
+            assert.deepEqual(sums.toString('utf8').trimEnd().split('\n').sort(), expected)
+            const release = {...context.repo, release_id: m.release}
+            const {data: draft} = await github.rest.repos.getRelease(release)
+            assert(draft.draft && draft.tag_name === m.tag && draft.target_commitish === m.commit)
+            for (const asset of draft.assets) {
+              assert(files.has(asset.name) && asset.state === 'uploaded')
+              assert.equal(asset.digest, 'sha256:' + hash(files.get(asset.name)))
+            }
+            for (const [name, data] of files) {
+              if (draft.assets.some(a => a.name === name)) continue
+              const {data: asset} = await github.rest.repos.uploadReleaseAsset({
+                ...release, name, data, headers: {'content-type': types.get(name), 'content-length': data.length}
+              })
+              assert.equal(asset.digest, 'sha256:' + hash(data))
+              core.info(name + ' ' + asset.digest)
+            }
+            core.info('Verified all four files. The release is still a draft.')
