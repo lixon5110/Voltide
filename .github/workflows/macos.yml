@@ -9,10 +9,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: voltide-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
-    runs-on: macos-15
-    timeout-minutes: 12
+  test:
+    name: Logic and local service
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test charging policies and Unix transport
+        run: bash scripts/check.sh
+
+  mac:
+    name: Build and render on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,4 +45,23 @@ jobs:
           node-version: '22'
       - name: Test policy, local transport and macOS frameworks
         run: bash scripts/check.sh
-
+      - name: Build universal app
+        run: bash scripts/build.sh
+      - name: Launch test-only AppKit host and snapshot WebKit
+        run: |
+          bash scripts/build.sh --ui-test
+          python3 -c 'import subprocess; subprocess.run(["build/VoltideProbe.app/Contents/MacOS/Voltide"],check=True,timeout=60)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Screenshot-${{ matrix.runner }}
+          path: build/native-overview.png
+          if-no-files-found: error
+      - name: Package and verify disk image
+        if: matrix.runner == 'macos-26'
+        run: bash scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-26'
+        with:
+          name: Voltide-universal
+          path: dist/
+          if-no-files-found: error
