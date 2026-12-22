@@ -1,9 +1,9 @@
 {
-  "tag": "v0.2.0",
-  "commit": "6f27790bcf24c26d14d7fabcc7dbda374f4393de",
-  "release": 492858904,
-  "run": 51065075758,
-  "artifact": 17550195756,
-  "archiveSHA256": "3b99cc225dd930e19d33f98b320ede69934656cb511784b15bb635eece0d77c6",
-  "checksumsSHA256": "40f8bffee2fa1139a69d7eaa53b83a8e9f00607cce610e9db8f90c1b147336e3"
+  "tag": "v0.3.0",
+  "commit": "fd5bb5dc53a7dcecf15685b4af5391c8c6b74c00",
+  "release": 493146881,
+  "run": 51103528163,
+  "artifact": 17568265465,
+  "archiveSHA256": "4f4511299f54192d5481f08d46841d4da210b6d8ad6db9f6683f7c4dc3f72e96",
+  "checksumsSHA256": "d6f52fbd575bf4393e0c1a8ad02aa5c56f6e65a57965bcf4b631154805a32864"
 }
