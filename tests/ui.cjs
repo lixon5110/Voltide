@@ -10,7 +10,7 @@ const bad=[];
 let browser;
 const run=async()=>{
   browser=process.env.BROWSER==='chromium'?await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'}):await webkit.launch();
-  const page=await browser.newPage({viewport:{width:748,height:578},reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:1064,height:690},reducedMotion:'reduce'});
   page.setDefaultTimeout(4500);
   page.on('pageerror',e=>{console.error('JS',String(e));bad.push(String(e));});
   page.on('request',r=>{if(/^https?:/.test(r.url())) bad.push('unexpected network');});
@@ -22,6 +22,7 @@ const run=async()=>{
   };
   const idle=async()=>{await page.locator('#app:not([aria-busy])').waitFor();};
   const act=async(type,value)=>{
+    if(type==='metric'){await page.selectOption('[data-select=metric]',value);await idle();return;}
     const selector='[data-act="'+type+'"]'+(value==null?'':'[data-val="'+value+'"]');
     await page.locator(selector).first().click();
     await idle();
@@ -38,15 +39,15 @@ const run=async()=>{
   const layout=async(label)=>{
     const errors=await page.evaluate(()=>{
       const out=[];
-      for (const el of document.querySelectorAll('.navitem,.caption,.row,.card,.menuBody,.schedule,button,header,.stat,.actions,.dialogFoot,.inlineFoot,.presets,.rowText,nav,.percent,.levelMeter,.menuTop,.menuPanel,.statusLine,.factsLine,.controlTop')) {
+      for (const el of document.querySelectorAll('.navitem,.caption,.row,.card,.menuBody,.schedule,button,header,.stat,.actions,.dialogFoot,.inlineFoot,.presets,.rowText,.percent,.spec,.spec dl>div,.nowReading,.traceControls,.energySummary,.measure,.sideglass,.traceCard,.inlineControl,.levelMeter,.menuTop,.menuPanel,.statusLine,.factsLine,.controlTop')) {
         if(!el.offsetHeight) continue;
         if(el.scrollWidth>el.clientWidth+3||el.scrollHeight>el.clientHeight+4)
           out.push([el.className||el.tagName,(el.textContent||'').slice(0,24),el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]);
       }
-      const block=document.querySelector('.dashboard')?.parentElement.parentElement;
-      if(block && block.scrollHeight>block.clientHeight+1) out.push(['dashboard-scrolled',block.scrollHeight,block.clientHeight]);
+      const block=document.querySelector('.content');
+      if(block && block.scrollWidth>block.clientWidth+1)out.push(['page too wide',block.scrollWidth,block.clientWidth]);
       const nav=document.querySelector('nav'),tools=document.querySelector('.globalTools');
-      if(nav&&tools&&nav.getBoundingClientRect().right+2>tools.getBoundingClientRect().left)out.push('toolbar overlap');
+      if(nav&&tools&&nav.getBoundingClientRect().bottom+2>tools.getBoundingClientRect().top)out.push('toolbar overlap');
       const flow=document.querySelector('.flowArt');
       if(flow){
         const bounds=flow.getBoundingClientRect();
@@ -61,7 +62,35 @@ const run=async()=>{
     if(errors.length)bad.push([label,errors]);
   };
   await visit();
-  await audit('daylight');
+  await audit('daylight');await layout('daylight');
+  assert.equal(await page.locator('.spec').count(),3);
+  assert.equal(await page.locator('.traceCanvas').count(),6);
+  assert.match(await text('.appList'),/Terminal/);
+  const oldY=(await page.locator('.sideglass').boundingBox()).y;
+  await page.locator('.trace-voltage').scrollIntoViewIfNeeded();
+  assert.equal((await page.locator('.sideglass').boundingBox()).y,oldY);
+  await page.locator('.trace-voltage').click();
+  assert.equal(await text('[data-result=current]'),'12.14 V');
+  await act('liveMetric','watts');
+  assert.equal(await text('[data-result=current]'),'+21.12 W');
+  assert.match(await text('[data-result=incoming]'),/Wh/);
+  assert.ok((await text('[data-result=average]')).includes(' W'));
+  const power=page.locator('.trace-watts');
+  await power.hover();assert.ok(await power.locator('.scrubber').isVisible());
+  await power.focus();await power.press('Home');const stamp=await text('.scrubber time');
+  await power.press('ArrowRight');assert.notEqual(await text('.scrubber time'),stamp);
+  await page.mouse.move(0,0);await power.press('Tab');
+  await page.selectOption('[data-select=minutes]','30');
+  assert.equal(await text('[data-result=covered]'),'30 分钟');
+  await audit('power');await layout('power');
+  for(const k of ['voltage','input','inputVoltage','load','temperature','current']) {
+    await act('liveMetric',k);
+    assert.ok((await text('[data-result=average]'))!=='—');
+  }
+  await act('go','popover');await act('popoverReadings');assert.ok(await page.locator('.readingBar').isVisible());
+  await act('popoverFlow');assert.equal(await page.locator('.flowArt').count(),0);
+  await act('motion');assert.ok(await page.locator('html.still').count());
+  await act('motion');await act('go','overview');
   assert.equal(await text('.percent'),'72%');assert.equal(await text('.limitValue'),'80%');
   assert.equal(await text('[data-live=voltage]'),'12.14 V');
   assert.equal(await text('[data-live=current]'),'+1.74 A');
@@ -83,7 +112,9 @@ const run=async()=>{
   assert.equal(await page.locator('.plot.voltage').count(),1);
   await act('range',6);await page.locator('.plot').hover();
   assert.ok(await page.locator('.cross').isVisible());
-  await act('range',168);await act('go','settings');
+  await act('range',168);await act('go','menubar');
+  assert.equal(await text('.statusSample'),'12.14 V  +21.12 W');
+  await page.locator('[data-select=statusStyle]').selectOption('live');await idle();
   assert.equal(await text('.statusSample'),'12.14 V  16.45 W');
   await page.locator('[data-select=statusStyle]').selectOption('battery');await idle();
   assert.equal(await text('.statusSample'),'12.14 V  +21.12 W');
@@ -92,15 +123,15 @@ const run=async()=>{
   assert.equal(await text('.statusSample'),'72%  20.11 V');
   await page.locator('[data-select=statusStyle]').selectOption('adapter');await idle();
   assert.equal(await text('.statusSample'),'72%  20.11 V  37.57 W');
-  await act('appearance','dark');await act('go','overview');
+  await act('go','settings');await act('appearance','dark');await act('go','overview');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
   await page.mouse.move(0,0);await audit('moonlight');
   await act('go','control');
   await page.locator('[data-select=threshold]').selectOption('39');await idle();
   await act('heat');assert.equal(await page.locator('[data-select=threshold]').count(),0);
-  await act('beforeSleep');await act('idle');
-  await page.locator('[data-select=led]').selectOption('always-off');await idle();
-  await audit('control');await act('go','health');await act('metric','temp');await act('metric','watts');
+  assert.equal(await page.locator('[data-select=led]').count(),0);await audit('control');
+  await act('go','sleep');await act('beforeSleep');await act('idle');await audit('sleep');
+  await act('go','health');await act('metric','temp');await act('metric','watts');
   assert.equal(await page.locator('.plot.watts').count(),1);await audit('insights');
   await act('metric','input');await act('metric','load');await act('metric','level');
   await act('go','overview');
@@ -122,7 +153,9 @@ const run=async()=>{
   await act('go','calibrate');await act('cal','start');await act('confirm');
   assert.equal(await page.locator('.current').count(),1);
   await act('cal','pause');await act('cal','resume');await act('cal','cancel');
-  await act('go','settings');await act('notifications');await act('record');await act('erase');await act('confirm');
+  await act('go','settings');await act('notifications');
+  await page.selectOption('[data-select=drawAlert]','30');await idle();
+  assert.equal(await page.locator('[data-select=drawAlert]').inputValue(),'30');await act('record');await act('erase');await act('confirm');
   await page.locator('[data-select=language]').selectOption('en');await idle();
   assert.equal(await text('h1'),'Settings');
   await audit('settings');
@@ -141,7 +174,7 @@ const run=async()=>{
       assert.equal(await text('.limitValue'),'81%');
     }
     if(q.includes('apple')) assert.match(await text('.connection'),/macOS top-up/);
-    for(const v of ['control','health','calibrate','tasks','settings']){
+    for(const v of ['control','health','calibrate','tasks','power','sleep','shortcuts','popover','menubar','settings']){
       await act('go',v);await layout(q+' '+v);
     }
     if(q.includes('missing')||q.includes('desktop')||q.includes('intel')){
@@ -152,7 +185,7 @@ const run=async()=>{
   }
   await visit('?ja');
   assert.equal(await text('.state'),'充電中');
-  assert.equal(await text('.summary'),'80%まであと約16分');
+  await act('go','control');assert.equal(await text('.quick p'),'80%まであと約16分');
   await act('go','tasks');await act('editRule');
   assert.deepEqual(await page.locator('.days button').allTextContents(),['月','火','水','木','金','土','日']);
   await act('close');await act('go','settings');await audit('Japanese settings');
@@ -242,7 +275,8 @@ const run=async()=>{
   assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
   await page.setViewportSize({width:748,height:578});
   for(const [q,reading] of [['?intel','12.14 V  电池 +21.12 W'],['?intel&en','12.14 V  Batt +21.12 W'],['?intel&ja','12.14 V  電池 +21.12 W']]) {
-    await visit(q);await act('go','settings');
+    await visit(q);await act('go','menubar');
+    await page.selectOption('[data-select=statusStyle]','live');await idle();
     await page.evaluate(()=>VoltideUI.live(Voltide.electric({plugged:true,millivolts:12140,milliamps:1740})));
     assert.equal(await text('.statusSample'),reading);
     assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);

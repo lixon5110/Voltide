@@ -1,29 +1,45 @@
 # Using Voltide
 
-[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.2.0](https://github.com/lixon5110/Voltide/releases/tag/v0.2.0)
+[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.3.0](https://github.com/lixon5110/Voltide/releases/tag/v0.3.0)
 
 ## First launch
 
 1. Choose **Apple menu  → About This Mac**. Use ARM64 for an Apple chip or x86_64 for an Intel processor. The universal build runs on either. Install just one version. For an upgrade, quit the old app before replacing it in Applications.
-2. Open Voltide. The menu bar might read `12.14 V  16.45 W`. Click the numbers for the power flow, click a path for detailed readings, or right-click the numbers to open Overview.
-3. Choose **Settings → Menu bar** to select readings and include the battery level. The default polling interval is one second. Two and five seconds are also available. Hardware updates may be slower. Live polling pauses when the display sleeps.
+2. Open Voltide. The menu bar might read `12.14 V  +21.12 W`. Click the numbers for the power flow, click a path for detailed readings, or right-click the numbers to open Dashboard.
+3. Choose **Menu Bar** in the sidebar to select readings and include the battery level. The default polling interval is one second. Two and five seconds are also available. Hardware updates may be slower. Live polling pauses when the display sleeps.
 4. In **Settings → General → Language**, choose System, 简体中文, English or 日本語. Closing the main window leaves the meter running. Use a single metric if screen space is limited.
 
 | Reading | Meaning |
 | --- | --- |
 | Battery volts and system watts | Pack voltage and total system demand. Voltide uses direct readings first. With enough data it can estimate system demand from battery discharge or adapter input minus signed battery watts. `≈` marks estimates. |
-| Battery volts and watts | Pack voltage multiplied by current. Positive power means charging, negative power means discharging. On hardware with no system reading, the default pair identifies battery power with `Batt`. |
+| Battery volts and watts | Pack voltage multiplied by current. Positive power means charging, negative power means discharging. This is the default pair. When you choose system watts on a Mac with no system reading, `Batt` identifies the fallback. |
 | Adapter volts and watts | Voltage and actual input from the external source. The rating of a power brick is its nominal capacity. Missing measurements appear as `—`. |
 
 When the Mac is charging, part of the adapter input goes to the battery. Under heavy load the Mac may draw from both sources. Sample timing and conversion losses can account for differences between the numbers. The diagram reserves room for small readings.
 
 <p align="center"><img src="images/status-en.png" width="528" alt="Example of an adapter powering the Mac and charging the battery"></p>
 
-Upgrading from v0.1 preserves history, schedules and preferences. The old default icon-and-level option migrates to volts and watts. Explicit icon, level and battery power choices stay in place.
+The `zh-Hans`, `en` and `ja` installers start in Simplified Chinese, English and Japanese respectively. Drag Voltide to Applications in the direction shown, then launch that copy. Switching editions applies the new package language. A manual language choice persists within the same edition. Legacy automatic language settings adopt the package language. The former default pairs migrate to battery volts and signed watts.
+
+## Dashboard and live readings
+
+The Dock icon appears when the control window opens. Close the window or press `⌘W` to hide the Dock icon and keep the menu bar meter. Right-click the numbers or click the grid in the popover to reopen. Launch at login starts in the menu bar. Press `⌘Q` to quit.
+
+Open **Power Monitor** with `⌘6`. Choose 1, 5 or 30 minutes. The orange dashed line marks the time-weighted average over consecutive samples. Focus the graph and use Left, Right, Home and End to inspect individual readings. Energy in and out in Wh always refers to battery watts, even when viewing voltage or current. The live buffer clears on quit and works independently of saved history.
+
+Live CSV adds `adapter_milliamps` for adapter current. A 1 in `system_watts_estimated` marks an estimate. A 1 in `continuous` indicates a link to the previous sample. The first row and the first readings after sleep or a gap have a 0. Missing values and gaps are excluded from energy calculations.
+
+<img src="images/en-power-cursor.png" width="880" alt="Sample power history with a time cursor and energy totals">
+
+- In **Popover**, choose flow, numbers and motion effects. Reduce Motion is respected. macOS 26 uses native Liquid Glass. Earlier systems use system materials.
+- Open Settings with the gear or `⌘,`. Enable notifications and select a sustained discharge threshold. Alerts require two minutes at or above the threshold on battery and are spaced at least 15 minutes apart.
+- The dashboard samples the main process of up to two leading apps while visible. 100% CPU represents approximately one core. Child processes are excluded. CPU use does not measure app watts. Disable the list in Settings at any time. App names and icons stay out of records.
+
+**MagSafe** stays under system control. Voltide sends no light commands. New service installations disable LED management. Charging state changes may naturally change the color. If a previous service controls the light, check the notice in Settings and disable light management in the original service.
 
 ## Check the connection
 
-The bottom right of Overview shows the current service state. Select it to see the service source, version and control mode. Monitoring and alerts work on Intel and Apple silicon MacBooks on macOS 13 or later. Charge control needs compatible Apple silicon hardware. macOS 15 or later is recommended for the service. Support depends on [firmware and macOS](https://github.com/charlie0129/batt/blob/v0.10.0/docs/compatibility.md).
+The bottom right of Dashboard shows the current service state. Select it to see the service source, version and control mode. Monitoring and alerts work on Intel and Apple silicon MacBooks on macOS 13 or later. Charge control needs compatible Apple silicon hardware. macOS 15 or later is recommended for the service. Support depends on [firmware and macOS](https://github.com/charlie0129/batt/blob/v0.10.0/docs/compatibility.md).
 
 | State | What to do |
 | --- | --- |
@@ -59,7 +75,7 @@ Periodic checks may overshoot the target. Stay nearby. If power fails to return,
 
 ## Data and removal
 
-The Data page defaults to voltage. Choose 6 hours, 24 hours or 7 days. Hover over the graph or focus it and use the arrow keys to inspect readings. The first point appears after the first sample. Samples are saved every five minutes and retained for seven days. Gaps in the graph indicate missing readings.
+History starts with voltage. It includes maximum capacity and cycle counts. Choose 6 hours, 24 hours or 7 days. Hover over the graph or focus it and use the arrow keys to inspect readings. The first point appears after the first sample. Samples are saved every five minutes and retained for seven days. Gaps in the graph indicate missing readings.
 
 | CSV fields | Contents |
 | --- | --- |
@@ -73,4 +89,4 @@ Missing readings and the five new fields in records from v0.1 are blank. Clearin
 
 To uninstall, end calibration and discharge, restore power, set 100%, then remove the managed service from **Settings → Charging service**. Verify normal charging, disable Launch at login, quit and delete the app. If you already deleted it, reinstall the same version to remove the service. To remove preferences too, use Finder’s Go to Folder to locate `~/Library/Application Support/Voltide` and move that directory to the Trash after quitting.
 
-**Shortcuts** — `⌘1` through `⌘5` open Overview, Charging, Data, Schedule and Calibration. `⌘,` opens Settings, `⌘R` refreshes, `⌘W` closes the window, and `⌘Q` quits the app.
+**Shortcuts** — `⌘1` through `⌘5` open Dashboard, Charge Control, History, Schedule and Calibration. `⌘6` through `⌘9` open Power Monitor, Sleep Behavior, Shortcuts and Popover. `⌘,` opens Settings, `⌘R` refreshes, `⌘W` closes the window, and `⌘Q` quits the app.

@@ -112,7 +112,20 @@ NSDictionary *VTReadPower(void) {
     if (instant) out[@"instantMilliamps"] = @(instant.intValue);
     fillFromSource(out,ps);
     out[@"cycles"] = num(r[@"CycleCount"]);
-    out[@"adapter"] = num(adapter[@"Watts"]);
+    out[@"lowPower"] = @(NSProcessInfo.processInfo.lowPowerModeEnabled);
+    NSString *health = ps[@kIOPSBatteryHealthKey];
+    NSString *condition = ps[@kIOPSBatteryHealthConditionKey];
+    if ([condition isEqual:@kIOPSPermanentFailureValue]) out[@"condition"] = @"replace";
+    else if ([condition isEqual:@kIOPSCheckBatteryValue]) out[@"condition"] = @"check";
+    else if ([health isEqual:@kIOPSGoodValue]) out[@"condition"] = @"good";
+    else if ([health isEqual:@kIOPSFairValue]) out[@"condition"] = @"fair";
+    else if ([health isEqual:@kIOPSPoorValue]) out[@"condition"] = @"poor";
+    if ([out[@"plugged"] boolValue]) {
+        NSDictionary *psAdapter = dict(CFBridgingRelease(IOPSCopyExternalPowerAdapterDetails()));
+        out[@"adapter"] = num(adapter[@"Watts"]) ?: num(psAdapter[@kIOPSPowerAdapterWattsKey]);
+        out[@"ratedMV"] = num(adapter[@"Voltage"]) ?: num(psAdapter[@"Voltage"]);
+        out[@"ratedMA"] = num(adapter[@"Current"]) ?: num(psAdapter[@kIOPSPowerAdapterCurrentKey]);
+    }
     out[@"minutes"] = num(ps[[out[@"charging"] boolValue] ? @kIOPSTimeToFullChargeKey : @kIOPSTimeToEmptyKey]);
     NSNumber *currentIn = num(power[@"SystemCurrentIn"]);
     NSNumber *voltageIn = num(power[@"SystemVoltageIn"]);
@@ -160,7 +173,7 @@ NSDictionary *VTDevice(void) {
     }
     return @{@"model":model, @"device":device, @"chip":chip, @"silicon":@(isAppleSilicon()),
              @"os":[NSString stringWithFormat:@"macOS %ld.%ld.%ld",v.majorVersion,v.minorVersion,v.patchVersion],
-             @"systemLanguage":VTSystemLanguage(NSLocale.preferredLanguages),
+             @"edition":VTBundleLanguage(), @"systemLanguage":VTSystemLanguage(NSLocale.preferredLanguages),
              @"version":[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"dev"};
 }
 
@@ -237,6 +250,7 @@ static id liveValue(io_registry_entry_t entry, CFStringRef key) {
         return [self electric:raw];
     }
     raw[@"millivolts"] = mv;
+    raw[@"temp"] = num(liveValue(_battery,CFSTR("Temperature")));
     NSNumber *now = num(liveValue(_battery,CFSTR("InstantAmperage")));
     if (validCurrent(now)) raw[@"instantMilliamps"] = @(now.intValue);
     else {
@@ -263,7 +277,7 @@ static NSString *levelLabel(NSDictionary *state) {
 }
 NSString *VTMenuTitle(NSDictionary *state, NSDictionary *meter) {
     NSDictionary *prefs = state[@"prefs"];
-    NSString *style = prefs[@"statusStyle"] ?: @"live";
+    NSString *style = prefs[@"statusStyle"] ?: @"battery";
     if ([style isEqual:@"icon"]) return @"";
     if ([style isEqual:@"both"] || [style isEqual:@"percent"]) return levelLabel(state);
     NSDictionary *labels = dict((meter ?: state[@"b"])[@"labels"]);
@@ -288,4 +302,64 @@ NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, VTLanguage la
     if ([m[@"estimatedLoad"] boolValue])
         return [title stringByAppendingString:VTText(language,@"\n≈ 为估算值",@"\n≈ is an estimate",@"\n≈ は推定値です")];
     return title;
+}
+
+// Columns: UTC ms, signed W, pack V, mA, system W, input W/V/mA,
+// estimated load, temperature, and continuity with the preceding row.
+// Keep zero-current samples. Never interpolate through sleep or a stalled timer.
+@implementation VTTrace {
+    NSMutableArray<NSArray *> *_rows;
+    BOOL _interrupted;
+}
+- (instancetype)init {
+    if ((self = [super init])) _rows = [NSMutableArray array];
+    return self;
+}
+- (void)clear { [_rows removeAllObjects]; _interrupted = YES; }
+- (void)interrupt { _interrupted = YES; }
+- (NSArray *)append:(NSDictionary *)frame time:(long long)milliseconds interval:(NSInteger)seconds {
+    if (milliseconds <= 0 || !frame) { [self interrupt]; return nil; }
+    long long delta = milliseconds - [_rows.lastObject.firstObject longLongValue];
+    if (delta < 0) [self clear]; // wall clock reset
+    if (_rows.count && delta < 500 && !_interrupted) return nil;
+    BOOL continuous = _rows.count && !_interrupted && delta > 0 && delta <= 2250 * MAX(1,MIN(5,seconds));
+    NSArray *row = @[@(milliseconds), num(frame[@"watts"]) ?: NSNull.null,
+                     num(frame[@"voltage"]) ?: NSNull.null, num(frame[@"current"]) ?: NSNull.null,
+                     num(frame[@"load"]) ?: NSNull.null, num(frame[@"input"]) ?: NSNull.null,
+                     num(frame[@"inputVoltage"]) ?: NSNull.null, num(frame[@"inputCurrent"]) ?: NSNull.null,
+                     @([frame[@"estimatedLoad"] boolValue] ? 1 : 0), num(frame[@"temperature"]) ?: NSNull.null,
+                     @(continuous ? 1 : 0)];
+    [_rows addObject:row];
+    _interrupted = NO;
+    NSUInteger skip = 0;
+    while (skip < _rows.count && (_rows.count - skip > 3601 ||
+          [_rows[skip].firstObject longLongValue] < milliseconds-1800000)) skip++;
+    if (skip) [_rows removeObjectsInRange:NSMakeRange(0, skip)];
+    return row;
+}
+- (NSArray<NSArray *> *)rowsForMinutes:(NSInteger)minutes {
+    if (!_rows.count || (minutes!=1 && minutes!=5 && minutes!=30)) return @[];
+    long long start = [_rows.lastObject.firstObject longLongValue] - 60000 * minutes;
+    NSUInteger i = 0;
+    while (i < _rows.count && [_rows[i].firstObject longLongValue] < start) i++;
+    return [_rows subarrayWithRange:NSMakeRange(i,_rows.count-i)];
+}
+@end
+
+NSString *VTTraceCSV(NSArray<NSArray *> *rows) {
+    NSMutableString *csv = [NSMutableString stringWithString:@"timestamp_utc,battery_watts,battery_volts,battery_milliamps,system_watts,adapter_watts,adapter_volts,adapter_milliamps,system_watts_estimated,temperature_c,continuous\r\n"];
+    NSISO8601DateFormatter *iso = [NSISO8601DateFormatter new];
+    iso.formatOptions = NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithFractionalSeconds;
+    BOOL first = YES;
+    for (NSArray *row in rows) {
+        if (row.count != 11 || !num(row[0])) continue;
+        [csv appendString:[iso stringFromDate:[NSDate dateWithTimeIntervalSince1970:[row[0] doubleValue]/1000.]]];
+        for (NSUInteger i=1; i<row.count; i++) {
+            NSNumber *n = i==10 && first ? @0 : num(row[i]);
+            [csv appendFormat:@",%@", n ?: @""];
+        }
+        [csv appendString:@"\r\n"];
+        first = NO;
+    }
+    return csv;
 }

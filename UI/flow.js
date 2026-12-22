@@ -21,10 +21,10 @@ function flowIcon(kind,x,y,size=21) {
   };
   return `<g transform="translate(${x-size/2} ${y-size/2}) scale(${size/24})" class="glyph ${kind}">${glyph[kind]}</g>`;
 }
-function diagram(b,mini) {
+function diagram(b,mini,dashboard=false) {
   const mode=channelType(b), split=mode==='split', merge=mode==='merge', two=split||merge;
-  const w=mini?370:634, rail=mini?50:98, gap=mini?5:7, left=rail+gap, right=w-left;
-  const h=mini?(two?150:75):(two?162:118);
+  const w=dashboard?272:mini?370:634, rail=dashboard?51:mini?50:98, gap=dashboard?4:mini?5:7, left=rail+gap, right=w-left;
+  const h=dashboard?(two?118:75):mini?(two?150:75):(two?162:118);
   const def=t('system'), bat=t('battery'), ac=t('adapter');
   const srcName={mac:'Mac',cell:bat,cable:ac};
   const cellW=unitW(b.watts), loadW=unitW(b.load,b.estimatedLoad);
@@ -34,9 +34,9 @@ function diagram(b,mini) {
   const text=(x,y,value,cls)=>`<text x="${x}" y="${number(y)}" class="${cls}" text-anchor="middle" dominant-baseline="central">${value}</text>`;
   function endpoint(side,top,bottom,kind,sub,extra='') {
     const x=side==='left'?0:w-rail, mid=x+rail/2, height=bottom-top, y=(top+bottom)/2;
-    const r=Math.min(height/2,mini?19:20), r1=side==='left'?r:5, r2=side==='left'?5:r;
+    const r=Math.min(height/2,dashboard?18:mini?19:20), r1=side==='left'?r:5, r2=side==='left'?5:r;
     const shape=`M${x+r1} ${top} H${x+rail-r2}q${r2} 0 ${r2} ${r2} V${bottom-r2}q0 ${r2} ${-r2} ${r2} H${x+r1}q${-r1} 0 ${-r1} ${-r1}V${top+r1}q0 ${-r1} ${r1} ${-r1}Z`;
-    const foot=height >= (mini?48:55) ? sub : '';
+    const foot=height >= (dashboard?40:mini?48:55) ? sub : '';
     const large=!mini && height>=85;
     const title=large?srcName[kind]:'';
     const dy=foot?(large?15:8):title?9:0;
@@ -47,14 +47,16 @@ function diagram(b,mini) {
     const r=5, A=left,B=right,L=number(A+(B-A)*.37),R=w-L;
     const y=(a+b+c+d)/4, enough=(b-a+d-c)/2>=49, second=enough&&sub;
     const path=`M${A} ${a+r} Q${A} ${a} ${A+r} ${a} C${L} ${a} ${R} ${c} ${B-r} ${c} Q${B} ${c} ${B} ${c+r}V${d-r}Q${B} ${d} ${B-r} ${d} C${R} ${d} ${L} ${b} ${A+r} ${b}Q${A} ${b} ${A} ${b-r}Z`;
-    return `<g class="ribbon ${kind}"><path d="${path}" fill="url(#tint-${kind})"/>${text(w/2,y-(second?9:0),value,'flowValue')}${second?text(w/2,y+11,second,'flowNote'):''}</g>`;
+    const beam = `<clipPath id="clip-${kind}"><path d="${path}"/></clipPath>
+      <g clip-path="url(#clip-${kind})"><rect class="beam" x="0" y="0" width="${.37*w}" height="${h}" fill="url(#wave-${kind})"/></g>`;
+    return `<g class="ribbon ${kind}"><path d="${path}" fill="url(#tint-${kind})"/>${value.includes('—')||value==='0.00 W'?'':beam}${text(w/2,y-(second?9:0),value,'flowValue')}${second?text(w/2,y+11,second,'flowNote'):''}</g>`;
   }
   let paths='';
   if (two) {
     const primary=split?b.load:b.input;
     const share=primary>0 && b.watts!=null ? primary/(primary+Math.abs(b.watts)) : .55;
     const ratio=Math.min(.74,Math.max(.26,share));
-    const gutter=mini?24:20, pad=mini?14:11;
+    const gutter=dashboard?16:mini?24:20, pad=dashboard?11:mini?14:11;
     const fork=Math.round((h-gutter)*ratio), join=Math.round(pad+(h-2*pad)*ratio);
     const tip1=split?loadW:unitW(b.input), tip2=cellW;
     const rightMain=split?'mac':'cable';
@@ -76,12 +78,13 @@ function diagram(b,mini) {
       mini?unitV(b.voltage)+'   '+signedAmps(b.current):def;
     paths+=ribbon(0,h,0,h,cell?'out':'system',actual,note);
   }
-  const gradient=(key)=>`<linearGradient id="tint-${key}"><stop class="start"/><stop offset="1" class="finish ${key}"/></linearGradient>`;
+  const gradient=(key)=>`<linearGradient id="tint-${key}"><stop class="start"/><stop offset="1" class="finish ${key}"/></linearGradient>
+    <linearGradient id="wave-${key}" class="wave ${key}"><stop stop-opacity="0"/><stop offset=".55" stop-opacity=".27"/><stop offset="1" stop-opacity="0"/></linearGradient>`;
   return `<svg class="flowArt ${mode}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${html(label)}">
     <title>${html(label)}</title><defs>${gradient('system')}${gradient('in')}${gradient('out')}</defs>${paths}</svg>`;
 }
-function flowBox(mini=false) {
-  return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(mini?'window':'go','health')} title="${t('viewData')}" aria-label="${t('openData')}">${diagram(state.b,mini)}</button>`;
+function flowBox(mini=false,openWindow=panel) {
+  return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(openWindow?'window':'go','power')} title="${t('openPower')}" aria-label="${t('openPower')}">${diagram(state.b,mini,view==='overview'&&!panel)}</button>`;
 }
 function meterMark(b) {
   if(!b.present) return '';
@@ -89,11 +92,15 @@ function meterMark(b) {
   const sign=b.plugged?(plus?'M15 4v10M10 9h10':'M12 5v8M17 5v8'):'M5 9h10';
   return `<svg width="${b.plugged?25:16}" height="19" viewBox="0 0 ${b.plugged?25:16} 19" aria-hidden="true">${b.plugged?flowIcon('cable',5.3,9.5,15):''}<path d="${sign}" transform="translate(${b.plugged?3:-2} .5)" stroke="currentColor" stroke-width="${plus?1.7:2.6}" stroke-linecap="round"/></svg>`;
 }
+function reading(b,key){
+  if(key==='current')return signedAmps(b.current);
+  if(key==='inputCurrent')return b.inputCurrent==null?'— A':(b.inputCurrent/1000).toFixed(2)+' A';
+  if(key==='temperature')return val(b.temperature,' °C',1);
+  if(key==='voltage'||key==='inputVoltage')return unitV(b[key]);
+  return key==='watts'?b.labels.power:unitW(b[key],key==='load'&&b.estimatedLoad);
+}
 function liveValue(key,kind='') {
-  const b=state.b;
-  const value=key==='current'?signedAmps(b.current):key==='voltage'||key==='inputVoltage'?unitV(b[key]):
-    key==='watts'?b.labels.power:unitW(b[key],key==='load'&&b.estimatedLoad);
-  return `<span class="reading ${kind}" data-live="${key}">${value}</span>`;
+  return `<span class="reading ${kind}" data-live="${key}">${reading(state.b,key)}</span>`;
 }
 function toolbarValue() {
   const {b,prefs:p}=state;
@@ -103,33 +110,89 @@ function toolbarValue() {
   const title=VTStrings.meterLabel(locale,b.labels,p.statusStyle);
   return (p.showLevel?pct+'  ':'')+title;
 }
-function live(frame) {
+
+// Interpolate numeric coordinates only when the path still has the same
+// topology. Re-targeting starts at the drawn curve, not the old destination.
+const tweens=new WeakMap();
+function bend(path,key,d,started){
+  const old=path.getAttribute(key)||'',token=/-?(?:\d+\.?\d*|\.\d+)/g;
+  const prev=tweens.get(path);
+  if(prev?.target===d)return;
+  if(prev){cancelAnimationFrame(prev.id);tweens.delete(path);}
+  if(old===d)return;
+  if(!old || !canMove() || old.replace(token,'#')!==d.replace(token,'#')){path.setAttribute(key,d);return;}
+  const a=old.match(token).map(Number),b=d.match(token).map(Number);
+  const parts=d.split(token),start=started,job={target:d};
+  const tick=now=>{
+    if(!path.isConnected){tweens.delete(path);return;}
+    const u=Math.min(1,Math.max(0,(now-start)/370));
+    if(u>=1||!canMove()){path.setAttribute(key,d);tweens.delete(path);return;}
+    const phase=1-(1-u)**4;
+    let out=parts[0];
+    for(let i=0;i<a.length;i++)out+=Math.round((a[i]+(b[i]-a[i])*phase)*100)/100+parts[i+1];
+    path.setAttribute(key,out);
+    job.id=requestAnimationFrame(tick);
+  };
+  job.id=requestAnimationFrame(tick);tweens.set(path,job);
+}
+// Retain the gradient bands and their animation clocks across samples.
+function syncDiagram(flow,markup) {
+  const temp=document.createElement('template');temp.innerHTML=markup;
+  const next=temp.content.firstElementChild, old=flow.firstElementChild;
+  const same=old?.matches('svg')&&next.matches('svg')&&old.getAttribute('class')===next.getAttribute('class');
+  const started=performance.now();
+  const sync=(current,target)=>{
+    if(current.nodeType===3){
+      if(current.nodeValue!==target.nodeValue)current.nodeValue=target.nodeValue;
+      return;
+    }
+    for(const key of current.getAttributeNames())if(!target.hasAttribute(key))current.removeAttribute(key);
+    for(const key of target.getAttributeNames()){
+      const value=target.getAttribute(key);
+      if((key==='d'||key==='y'||key==='transform')&&current.closest('.ribbon,.terminal'))bend(current,key,value,started);
+      else if(current.getAttribute(key)!==value)current.setAttribute(key,value);
+    }
+    if(current.childNodes.length!==target.childNodes.length||
+      [...current.childNodes].some((node,i)=>node.nodeName!==target.childNodes[i].nodeName)){
+      current.replaceChildren(...target.childNodes);return;
+    }
+    for(let i=0;i<current.childNodes.length;i++)sync(current.childNodes[i],target.childNodes[i]);
+  };
+  if(same)sync(old,next);
+  else{
+    flow.replaceChildren(next);
+    if(canMove())next.animate([{opacity:.28,transform:'translate3d(0,3px,0)'},{opacity:1,transform:'translate3d(0,0,0)'}],
+      {duration:240,easing:'cubic-bezier(.2,.8,.25,1)'});
+  }
+  flow.title=flow.querySelector('title')?.textContent||why('noBattery');
+}
+function live(frame,point) {
   if(!state || !frame?.labels) return;
+  const changed=['watts','current','load','estimatedLoad','voltage','input','inputVoltage','inputCurrent','temperature']
+    .some(k=>frame[k]!==state.b[k]);
   Object.assign(state.b,frame);
+  if(point)VTSeries.append(state.recent??=[],point);
+  if(point || changed)updatePlots(true);
+  if(!changed)return;
   for(const el of root.querySelectorAll('[data-live]')) {
-    const k=el.dataset.live;
-    const text=k==='current'?signedAmps(frame.current):k==='voltage'||k==='inputVoltage'?unitV(frame[k]):
-      k==='watts'?frame.labels.power:unitW(frame[k],k==='load'&&frame.estimatedLoad);
-    if(el.textContent!==text) el.textContent=text;
+    const text=reading(state.b,el.dataset.live);
+    if(el.textContent!==text)el.textContent=text;
   }
   const preview=$('.statusSample');
-  if(preview) preview.innerHTML=toolbarValue();
+  if(preview)preview.innerHTML=toolbarValue();
   const flow=$('.flow');
-  if (flow) {
-    const next=diagram(state.b,panel);
-    // Replace only the diagram. Sliders, dialogs, keyboard focus and scroll stay in place.
-    flow.innerHTML=next;
-    flow.title=flow.querySelector('title')?.textContent||why('noBattery');
-    const meter=$('.levelMeter');
-    if(meter&&state.b.plugged) {
-      const charging=state.b.charging||channelType(state.b)==='merge';
+  if(flow)syncDiagram(flow,diagram(state.b,flow.classList.contains('miniFlow'),!!flow.closest('.dashboardTools')));
+  const meter=$('.levelMeter');
+  if(meter&&state.b.plugged) {
+    const charging=state.b.charging||channelType(state.b)==='merge';
+    if(meter.classList.contains('charge')!==charging) {
       meter.classList.toggle('charge',charging);
       meter.classList.toggle('hold',!charging);
       const sign=meter.querySelector('.levelSymbol svg');
       if(sign)sign.outerHTML=meterMark(state.b);
-      const caption=$('.state');
-      if(caption) caption.textContent=status()[1];
     }
+    const caption=$('.state');
+    if(caption)caption.textContent=status()[1];
   }
-  if(panel) syncHeight();
+  if(panel)syncHeight();
 }

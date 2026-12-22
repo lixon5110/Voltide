@@ -277,10 +277,10 @@ test('invalid native service replies disable controls',()=>{
   assert.equal(f.writes.length,0);
 });
 
-test('the default menu label pairs pack voltage with system watts, without a service',()=>{
+test('the default menu label pairs pack voltage with signed battery watts, without a service',()=>{
   const f=fixture();f.service='intel';f.hardware.loadMilliwatts=16450;
   const s=f.run();
-  assert.equal(s.prefs.statusStyle,'live');
+  assert.equal(s.prefs.statusStyle,'battery');
   assert.equal(s.prefs.meterInterval,1);
   assert.equal(s.b.labels.live,'12.14 V  16.45 W');
   assert.equal(s.b.labels.battery,'12.14 V  +21.12 W');
@@ -325,11 +325,64 @@ test('live sensor absence does not become a zero, an old sample or a rated adapt
 test('prior saves keep seven-column data and explicit menu choices across the upgrade',()=>{
   const old=[1000,52,30,-5,0,99,3];
   const a=restore({prefs:{statusStyle:'both'},history:[old]});
-  assert.equal(a.prefs.statusStyle,'live');
+  assert.equal(a.prefs.statusStyle,'battery');
   assert.deepEqual(a.history[0],[...old,null,null,null,null,null]);
   assert.equal(restore({prefs:{statusStyle:'percent'}}).prefs.statusStyle,'percent');
   assert.equal(restore({prefs:{statusStyle:'both',meterInterval:1}}).prefs.statusStyle,'both');
   const f=fixture();
   assert.deepEqual(f.run().history[0].slice(7),[12.14,16.68,37.8,20.11,1740]);
   f.restart();assert.equal(f.run().history[0].length,12);
+});
+
+test('adapter ratings stay separate from measured input, even on battery',()=>{
+  const raw={present:true,percent:60,plugged:true,ratedMV:20000,ratedMA:5000,adapter:100,
+    lowPower:false,nominal:5856,condition:'fair'};
+  const b=battery(raw);
+  assert.equal(b.adapterA,5);assert.equal(b.adapterV,20);assert.equal(b.adapter,100);
+  assert.equal(b.input,null);assert.equal(b.inputCurrent,null);assert.equal(b.inputVoltage,null);
+  assert.equal(b.lowPower,false);assert.equal(b.nominal,5856);assert.equal(b.condition,'fair');
+  const x=battery({...raw,plugged:false,condition:'other',ratedMA:0,lowPower:null});
+  for(const k of ['adapterA','adapterV','adapter','input','inputCurrent','condition','lowPower'])assert.equal(x[k],null,k);
+});
+test('no operation can change the MagSafe light mode',()=>{
+  for(const mode of ['disabled','enabled','always-off']){
+    const f=fixture();
+    f.config.controlMagSafeLED=mode;
+    assert.equal(f.run().c.lightManaged,mode!=='disabled');
+    for(const setting of ['enabled','always-off','disabled']) {
+      assert.equal(f.run('led',setting).error,'invalid');
+      assert.equal(f.pref('controlMagSafeLED',setting).error,'invalid');
+    }
+    f.run('limit',70);f.run('once','full');f.run('once','cancel');
+    f.run('sleep');f.run('wake');f.run('limit',100);f.run('quit');
+    assert.equal(f.config.controlMagSafeLED,mode);
+    assert.ok(f.writes.every(([,path])=>!path.includes('led')));
+  }
+});
+test('sustained high draw alerts are opt-in, gap-aware and never change charging',()=>{
+  const f=fixture();f.service='intel';
+  Object.assign(f.hardware,{plugged:false,charging:false,milliamps:-3000});
+  const tick=(interval=15000,action='tick')=>{
+    f.now+=interval;
+    return f.run(action).events.filter(ev=>ev.code==='highDraw').length;
+  };
+  const quiet=n=>{for(let j=0;j<n;j++)assert.equal(tick(),0);};
+  quiet(10);f.pref('drawAlert',25);quiet(10);f.pref('notifications',true);
+  quiet(8);assert.equal(tick(90000),0);quiet(7);
+  assert.equal(tick(1,'sleep'),0);assert.equal(tick(120000,'wake'),0);quiet(7);
+  delete f.hardware.milliamps;quiet(1);f.hardware.milliamps=-3000;quiet(8);
+  assert.equal(tick(),1);quiet(4);f.hardware.milliamps=0;quiet(4);
+  f.hardware.milliamps=-3000;quiet(15);
+  f.hardware.plugged=true;quiet(45);f.hardware.plugged=false;quiet(8);assert.equal(tick(),1);
+  f.pref('drawAlert',0);quiet(10);assert.deepEqual(f.writes,[]);
+  for (const bad of ['10',3,Infinity,200,-5])assert.equal(f.pref('drawAlert',bad).error,'invalid');
+});
+test('new measurement preferences are validated and stay independent of a backend',()=>{
+  const f=fixture();f.service='intel';
+  for (const [key,def] of Object.entries({motion:true,showApps:true,popoverFlow:true,popoverReadings:false})){
+    assert.equal(f.run().prefs[key],def);
+    assert.equal(f.pref(key,1).error,'invalid');
+    f.pref(key,!def);f.restart();assert.equal(f.run().prefs[key],!def);
+  }
+  assert.deepEqual(f.writes,[]);
 });

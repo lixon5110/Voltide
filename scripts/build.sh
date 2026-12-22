@@ -23,7 +23,7 @@ if [[ "$name" == VoltideProbe ]]; then
 fi
 xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -O2 -fobjc-arc -fblocks \
     -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
-    -Ibuild -INative Native/App.m Native/Runtime.m Native/Power.m Native/LocalHTTP.c \
+    -Ibuild -INative Native/App.m Native/Activity.m Native/Runtime.m Native/Power.m Native/LocalHTTP.c \
     "${extra[@]}" \
     -framework Foundation -framework AppKit -framework IOKit -framework CoreFoundation \
     -framework WebKit -framework JavaScriptCore -framework ServiceManagement \

@@ -6,13 +6,72 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <curl/curl.h>
 #import "Power.h"
+#import "Activity.h"
 #import "Runtime.h"
 
 #ifdef VT_UI_TEST
 #import "UIProbe.h"
 #endif
 
-@interface Voltide : NSObject <NSApplicationDelegate,NSWindowDelegate,WKNavigationDelegate,WKScriptMessageHandler,UNUserNotificationCenterDelegate>
+// Runtime lookup keeps the same binary usable on pre-Tahoe systems and
+// makes the new system material available even when built against an older SDK.
+@protocol VTGlassSurface <NSObject>
+@property CGFloat cornerRadius;
+@property (strong) NSView *contentView;
+@end
+
+static NSView *glassPanel(NSRect rect, NSView *child, BOOL popover) {
+    NSView *surface = nil;
+    if (@available(macOS 26.0, *)) {
+        Class glass = NSClassFromString(@"NSGlassEffectView");
+        if (glass && [glass isSubclassOfClass:NSView.class] &&
+            [glass instancesRespondToSelector:@selector(setCornerRadius:)] &&
+            [glass instancesRespondToSelector:@selector(setContentView:)]) {
+            NSView<VTGlassSurface> *pane = [[glass alloc] initWithFrame:rect];
+            pane.cornerRadius = popover ? 24 : 20;
+            pane.contentView = child ?: [[NSView alloc] initWithFrame:pane.bounds];
+            surface = pane;
+        }
+    }
+    if (!surface) {
+        NSVisualEffectView *frost = [[NSVisualEffectView alloc] initWithFrame:rect];
+        frost.material = popover ? NSVisualEffectMaterialPopover : NSVisualEffectMaterialSidebar;
+        frost.state = NSVisualEffectStateActive;
+        frost.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        frost.wantsLayer = YES;
+        frost.layer.cornerRadius = popover ? 24 : 20;
+        frost.layer.masksToBounds = YES;
+        if (child) [frost addSubview:child];
+        surface = frost;
+    }
+#ifdef VT_UI_TEST
+    NSLog(@"%@ uses %@",popover ? @"Popover" : @"Sidebar", NSStringFromClass(surface.class));
+    if (@available(macOS 26.0, *)) {
+        if (![surface isKindOfClass:NSClassFromString(@"NSGlassEffectView")]) {
+            NSLog(@"System glass unavailable on macOS 26.");
+            exit(1);
+        }
+    }
+#endif
+    if (child) {
+        child.frame = surface.bounds;
+        child.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    }
+    return surface;
+}
+
+@interface VTBackdrop : NSVisualEffectView
+@property (strong) NSView *sidebar;
+@end
+@implementation VTBackdrop
+- (void)layout {
+    [super layout];
+    CGFloat width = NSWidth(self.bounds) < 800 ? 54 : 186;
+    self.sidebar.frame = NSMakeRect(8,8,width,MAX(0,NSHeight(self.bounds)-16));
+}
+@end
+
+@interface Voltide : NSObject <NSApplicationDelegate,NSWindowDelegate,NSPopoverDelegate,WKNavigationDelegate,WKScriptMessageHandler,UNUserNotificationCenterDelegate>
 @property (strong) NSWindow *window;
 @property (strong) NSStatusItem *item;
 @property (strong) NSPopover *popover;
@@ -26,6 +85,10 @@
 @property (strong) dispatch_queue_t meterQueue;
 @property (strong) VTLiveMeter *meter;
 @property (copy) NSDictionary *live;
+@property (strong) VTTrace *trace;
+@property (strong) VTActivity *activity;
+@property (copy) NSString *currentPage;
+@property BOOL controlOpen;
 @property BOOL reading, screensAsleep;
 @property NSUInteger meterEpoch;
 @property (strong) VTRuntime *runtime;
@@ -65,6 +128,9 @@ static void powerChanged(void *ref) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     self.device = VTDevice();
+    self.trace = [VTTrace new];
+    self.activity = [VTActivity new];
+    self.currentPage = @"overview";
     self.queue = dispatch_queue_create("io.github.lixon5110.Voltide.power", DISPATCH_QUEUE_SERIAL);
     self.entry = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html" subdirectory:@"UI"];
     if (!self.entry) { NSLog(@"Voltide UI is missing."); exit(2); }
@@ -83,9 +149,29 @@ static void powerChanged(void *ref) {
 #ifdef VT_UI_TEST
     [self open:@"overview"];
     VTStartProbe(^WKWebView *(NSDictionary *sample, BOOL panel) {
-        if (panel && !self.quick) {
-            [self toggleMenu:nil];
+        if (panel && self.controlOpen) {
+            [self.window performClose:nil];
             return nil;
+        }
+        if (!panel && !self.controlOpen) {
+            [self open:@"overview"];
+            return nil;
+        }
+        if (panel) {
+            if (self.window.visible || NSApp.activationPolicy != NSApplicationActivationPolicyAccessory ||
+                [self applicationShouldTerminateAfterLastWindowClosed:NSApp] || !self.item.button ||
+                self.item.button.action != @selector(toggleMenu:)) {
+                NSLog(@"Control window did not return to menu-only mode.");
+                exit(1);
+            }
+            if (!self.quick) {
+                NSLog(@"Closed window. Dock policy is accessory. Invoking the status item.");
+                [self toggleMenu:nil];
+                return nil;
+            }
+        } else if (!self.window.visible || NSApp.activationPolicy != NSApplicationActivationPolicyRegular) {
+            NSLog(@"Open control window needs a Dock icon.");
+            exit(1);
         }
         if (panel ? !self.quickReady : !self.mainReady) return nil;
         [self applyModel:sample];
@@ -97,7 +183,7 @@ static void powerChanged(void *ref) {
             NSLog(@"Incorrect menu localization. Expected %@", title);
             exit(1);
         }
-        NSString *expected = sample[@"b"][@"labels"][@"live"];
+        NSString *expected = sample[@"b"][@"labels"][@"battery"];
         if (![self.item.button.title isEqual:expected]) {
             NSLog(@"Unexpected status item text. Expected %@, got %@",expected,self.item.button.title);
             exit(1);
@@ -125,6 +211,7 @@ static void powerChanged(void *ref) {
     VTLanguage previous = self.language;
     self.model = model;
     if (previous != self.language) [self buildMenu];
+    if (![model[@"prefs"][@"showApps"] boolValue]) [self.activity clear];
 }
 
 - (void)buildMenu {
@@ -140,10 +227,10 @@ static void powerChanged(void *ref) {
     NSMenu *view = [[NSMenu alloc] initWithTitle:LANG("显示","View","表示")];
     [bar addItemWithTitle:view.title action:nil keyEquivalent:@""].submenu = view;
     NSArray *titles = self.language == VTJapanese ?
-        @[@"バッテリーの概要",@"充電管理",@"バッテリーデータ",@"充電スケジュール",@"バッテリーの調整"] :
-        self.language == VTChinese ? @[@"电池概览",@"充电控制",@"电池数据",@"充电计划",@"电池校准"] :
-                                      @[@"Overview",@"Charging",@"Insights",@"Schedules",@"Calibration"];
-    for (NSInteger i=0; i<5; i++) {
+        @[@"ダッシュボード",@"充電管理",@"履歴データ",@"充電スケジュール",@"バッテリーの調整",@"電力モニター",@"スリープ",@"クイック操作",@"ポップオーバー"] :
+        self.language == VTChinese ? @[@"仪表盘",@"充电控制",@"历史数据",@"充电计划",@"电池校准",@"功率监控",@"睡眠行为",@"快捷操作",@"菜单小窗"] :
+        @[@"Dashboard",@"Charge Control",@"History",@"Schedule",@"Calibration",@"Power Monitor",@"Sleep Behavior",@"Shortcuts",@"Popover"];
+    for (NSInteger i=0; i<(NSInteger)titles.count; i++) {
         NSMenuItem *item = [view addItemWithTitle:titles[i] action:@selector(selectPage:)
                                    keyEquivalent:[@(i+1) stringValue]];
         item.tag = i;
@@ -162,7 +249,7 @@ static void powerChanged(void *ref) {
 - (void)settings:(id)sender { [self open:@"settings"]; }
 - (void)refresh:(id)sender { [self sample]; }
 - (void)selectPage:(NSMenuItem *)sender {
-    NSArray *pages = @[@"overview",@"control",@"health",@"tasks",@"calibrate"];
+    NSArray *pages = @[@"overview",@"control",@"health",@"tasks",@"calibrate",@"power",@"sleep",@"shortcuts",@"popover"];
     if (sender.tag >= 0 && sender.tag < (NSInteger)pages.count) [self open:pages[sender.tag]];
 }
 
@@ -171,13 +258,14 @@ static void powerChanged(void *ref) {
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     WKUserContentController *controller = [WKUserContentController new];
     [controller addScriptMessageHandler:self name:@"voltide"];
-    if (panel) [controller addUserScript:[[WKUserScript alloc] initWithSource:@"window.voltidePanel=true;window.voltideNative=true;"
+    NSString *boot = panel ? @"window.voltidePanel=true;window.voltideNative=true;" : @"window.voltideNative=true;";
+    [controller addUserScript:[[WKUserScript alloc] initWithSource:boot
                                       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     config.userContentController = controller;
-    WKWebView *web = [[WKWebView alloc] initWithFrame:panel?NSMakeRect(0,0,402,204):NSMakeRect(0,0,748,578)
+    WKWebView *web = [[WKWebView alloc] initWithFrame:panel?NSMakeRect(0,0,402,204):NSMakeRect(0,0,1064,690)
                                         configuration:config];
     web.navigationDelegate = self;
-    if (panel) web.underPageBackgroundColor = NSColor.clearColor;
+    web.underPageBackgroundColor = NSColor.clearColor;
     web.allowsBackForwardNavigationGestures = NO;
     web.allowsMagnification = NO;
     web.allowsLinkPreview = NO;
@@ -200,10 +288,12 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 - (void)open:(NSString *)page {
     [self.popover close];
     if (page.length) self.pendingPage = page;
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    self.controlOpen = YES;
+    if (NSApp.activationPolicy != NSApplicationActivationPolicyRegular)
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     if (!self.window) {
         NSRect usable = NSScreen.mainScreen.visibleFrame;
-        NSRect frame = NSMakeRect(0,0,MIN(748,usable.size.width-28),MIN(578,usable.size.height-24));
+        NSRect frame = NSMakeRect(0,0,MIN(1064,usable.size.width-28),MIN(690,usable.size.height-24));
         NSWindowStyleMask mask = NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|
             NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskFullSizeContentView;
         self.window = [[NSWindow alloc] initWithContentRect:frame styleMask:mask backing:NSBackingStoreBuffered defer:NO];
@@ -215,47 +305,76 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         self.window.minSize = NSMakeSize(646,516);
         self.window.delegate = self;
         self.main = [self makeView:NO];
-        self.window.contentView = self.main;
+        VTBackdrop *back = [[VTBackdrop alloc] initWithFrame:frame];
+        back.material = NSVisualEffectMaterialUnderWindowBackground;
+        back.state = NSVisualEffectStateActive;
+        back.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        back.sidebar = glassPanel(NSMakeRect(8,8,186,NSHeight(frame)-16), nil, NO);
+        [back addSubview:back.sidebar];
+        self.main.frame = back.bounds;
+        self.main.autoresizingMask = NSViewHeightSizable | NSViewWidthSizable;
+        [back addSubview:self.main];
+        self.window.contentView = back;
+        self.window.animationBehavior = NSWindowAnimationBehaviorDocumentWindow;
         [self.window center];
-        [self.window setFrameAutosaveName:@"Voltide.compact"];
+        [self.window setFrameAutosaveName:@"Voltide.dashboard"];
     }
     if (self.window.isMiniaturized) [self.window deminiaturize:nil];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
+    if (self.mainReady) [self.main evaluateJavaScript:@"VoltideUI.active(true)" completionHandler:nil];
     [self present:self.main ack:@{}];
     [self sample];
 }
 
 - (void)windowWillClose:(NSNotification *)note {
+    if (note.object != self.window) return;
+    self.controlOpen = NO;
+    if (self.mainReady) [self.main evaluateJavaScript:@"VoltideUI.active(false)" completionHandler:nil];
+    [self suspendActivity];
     if (!self.quitting) [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return NO; }
+- (void)suspendActivity {
+    [self.activity clear];
+    if (self.mainReady)
+        [self.main evaluateJavaScript:@"VoltideUI.activity(null)" completionHandler:nil];
+}
+- (void)windowDidMiniaturize:(NSNotification *)note { [self suspendActivity]; }
+- (void)windowDidDeminiaturize:(NSNotification *)note { [self present:self.main ack:@{}]; }
+- (void)applicationDidHide:(NSNotification *)note { [self suspendActivity]; }
+- (void)applicationDidUnhide:(NSNotification *)note {
+    if (self.controlOpen) [self present:self.main ack:@{}];
+}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
     [self open:nil];
     return YES;
 }
 
+- (void)popoverDidClose:(NSNotification *)note {
+    if (self.quickReady)
+        [self.quick evaluateJavaScript:@"VoltideUI.active(false)" completionHandler:nil];
+}
+
 - (void)toggleMenu:(id)sender {
-    if (self.popover.shown) { [self.popover close]; return; }
     if (NSApp.currentEvent.type == NSEventTypeRightMouseUp) { [self open:@"overview"]; return; }
+    if (self.popover.shown) { [self.popover close]; return; }
     if (!self.popover) {
         self.popover = [NSPopover new];
+        self.popover.delegate = self;
         self.popover.behavior = NSPopoverBehaviorTransient;
         self.quick = [self makeView:YES];
         NSViewController *vc = [NSViewController new];
-        NSVisualEffectView *surface = [[NSVisualEffectView alloc] initWithFrame:self.quick.frame];
-        surface.material = NSVisualEffectMaterialPopover;
-        surface.state = NSVisualEffectStateActive;
-        surface.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-        surface.autoresizesSubviews = YES;
-        self.quick.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [surface addSubview:self.quick];
-        vc.view = surface;
+        vc.view = glassPanel(self.quick.frame, self.quick, YES);
         self.popover.contentViewController = vc;
         self.popover.contentSize = NSMakeSize(402,204);
     }
+    self.popover.animates = [self.model[@"prefs"][@"motion"] boolValue] &&
+        !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
     [self.popover showRelativeToRect:self.item.button.bounds ofView:self.item.button preferredEdge:NSRectEdgeMinY];
     [self.quick.window makeKeyWindow];
+    if (self.quickReady) [self.quick evaluateJavaScript:@"VoltideUI.active(true)" completionHandler:nil];
     [self readMeter];
     [self present:self.quick ack:@{}];
     [self sample];
@@ -276,6 +395,14 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         updated[@"b"] = b;
         model = updated;
     }
+#ifndef VT_UI_TEST
+    if (web == self.main) {
+        NSMutableDictionary *dashboard = [model mutableCopy];
+        dashboard[@"recent"] = [self.trace rowsForMinutes:30];
+        dashboard[@"apps"] = self.activity.leaders ?: NSNull.null;
+        model = dashboard;
+    }
+#endif
     NSDictionary *arguments = @{@"payload":VTJSON(model),@"metadata":VTJSON(meta)};
     [web callAsyncJavaScript:@"VoltideUI.receive(JSON.parse(payload), JSON.parse(metadata));" arguments:arguments
                      inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *err) {
@@ -345,23 +472,40 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                 self.reading = NO;
                 if (self.quitting || self.screensAsleep) return;
                 if (epoch != self.meterEpoch) { [self readMeter]; return; }
-                if (!next || [next isEqual:self.live]) return;
+                if (!next) { [self.trace interrupt]; return; }
+                BOOL changed = ![next isEqual:self.live];
                 self.live = next;
-                [self updateMeterText];
-                if (self.mainReady && self.window.isVisible && !self.window.isMiniaturized)
-                    [self sendLive:self.main];
-                if (self.quickReady && self.popover.shown) [self sendLive:self.quick];
+                if (changed) [self updateMeterText];
+                NSArray *point = [self.trace append:next
+                    time:(long long)(NSDate.date.timeIntervalSince1970 * 1000)
+                    interval:(NSInteger)self.meterTimer.timeInterval];
+                if (self.controlOpen && self.mainReady && self.window.isVisible && !self.window.isMiniaturized && !NSApp.hidden) {
+                    BOOL dashboard = [self.currentPage isEqual:@"overview"];
+                    if (dashboard && [self.model[@"prefs"][@"showApps"] boolValue])
+                        [self.activity sampleIfDue:^(NSArray *rows) {
+                            if (!self.controlOpen || self.quitting || self.screensAsleep) return;
+                            [self.main callAsyncJavaScript:@"VoltideUI.activity(JSON.parse(rows));"
+                                arguments:@{@"rows":VTJSON(rows)} inFrame:nil
+                                inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+                        }];
+                    if (changed || (point && (dashboard || [self.currentPage isEqual:@"power"])))
+                        [self sendLive:self.main point:point];
+                }
+                if (changed && self.quickReady && self.popover.shown) [self sendLive:self.quick point:nil];
             });
         }
     });
 #endif
 }
-- (void)sendLive:(WKWebView *)web {
-    [web callAsyncJavaScript:@"VoltideUI.live(JSON.parse(values));" arguments:@{@"values":VTJSON(self.live)}
+- (void)sendLive:(WKWebView *)web point:(NSArray *)point {
+    [web callAsyncJavaScript:@"VoltideUI.live(JSON.parse(values),row);"
+                   arguments:@{@"values":VTJSON(self.live), @"row":point ?: NSNull.null}
                      inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
 
 - (void)screensOff:(NSNotification *)note {
+    [self.trace interrupt];
+    [self suspendActivity];
     self.screensAsleep = YES;
     self.meterEpoch++;
     [self.meterTimer invalidate];
@@ -431,6 +575,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                 }
                 NSMutableDictionary *updated = [snapshot mutableCopy];
                 if (installing || removing) updated[@"host"] = [self hostData];
+                if ([type isEqual:@"erase"]) [self.trace clear];
                 [self applyModel:updated];
                 if ([type isEqual:@"quit"]) {
                     if (snapshot[@"error"] != NSNull.null || snapshot[@"hold"] != NSNull.null ||
@@ -474,6 +619,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
             "Battery reached %@%%. Unplug if desired. Monitor mode does not stop charging.",
             "残量が%@%%に達しました。必要に応じて電源を外してください。モニター中も充電は続きます。"),n],
             @"reached":[NSString stringWithFormat:LANG("已达到 %@%% 的充电上限","Reached the %@%% limit","充電上限の%@%%に達しました"),n],
+            @"highDraw":[NSString stringWithFormat:LANG("电池放电功率连续 2 分钟达到 %@ W 或更高。","Battery draw has held at or above %@ W for two minutes.","バッテリーの放電電力が2分間にわたり%@ W以上になっています。"),n],
             @"hot":[NSString stringWithFormat:LANG("电池温度已达到 %@ °C","Battery temperature reached %@ °C","バッテリー温度が%@ °Cに達しました"),n],
             @"heatHold":LANG("温度偏高，已临时调低充电上限","Temperature high. Temporarily lowered the charging limit.","バッテリーが高温のため、一時的に充電上限を下げました"),
             @"full":LANG("电池已充满","Battery fully charged","充電が完了しました"),
@@ -501,6 +647,19 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center didReceiveNotificationResponse:(UNNotificationResponse *)response
          withCompletionHandler:(void (^)(void))completionHandler {
     dispatch_async(dispatch_get_main_queue(), ^{ [self open:@"overview"]; completionHandler(); });
+}
+
+- (void)exportTrace:(NSInteger)minutes {
+    NSArray *rows = [self.trace rowsForMinutes:minutes];
+    if (!rows.count) { [self present:self.main ack:@{@"error":@"noSamples"}]; return; }
+    NSSavePanel *panel = [NSSavePanel savePanel];
+    panel.allowedContentTypes = @[UTTypeCommaSeparatedText];
+    panel.nameFieldStringValue = [NSString stringWithFormat:@"Voltide-%ldmin.csv",(long)minutes];
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        if (result != NSModalResponseOK || !panel.URL) return;
+        BOOL saved = [VTTraceCSV(rows) writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [self present:self.main ack:saved ? @{@"note":@"exported"} : @{@"error":@"exportFailed"}];
+    }];
 }
 
 - (void)exportHistory {
@@ -555,12 +714,19 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     if ([type isEqual:@"panelHeight"] && sender == self.quick) {
         if (![action[@"value"] isKindOfClass:NSNumber.class]) return;
         NSInteger height = [action[@"value"] integerValue];
-        if (height == 204 || height == 280 || height == 324)
+        if (height == 168 || height == 204 || height == 254 || height == 280 || height == 324 || height == 330)
+        {
+            self.popover.animates = [self.model[@"prefs"][@"motion"] boolValue] &&
+                !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
             self.popover.contentSize = NSMakeSize(402,height);
+        }
         return;
     }
     if ([type isEqual:@"ready"]) {
-        if (sender == self.main) self.mainReady = YES;
+        if (sender == self.main) {
+            self.mainReady = YES;
+            self.pendingPage = self.pendingPage ?: self.currentPage;
+        }
         if (sender == self.quick) self.quickReady = YES;
         [self present:sender ack:@{}];
         return;
@@ -568,6 +734,27 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 #ifdef VT_UI_TEST
     return;
 #endif
+    if ([type isEqual:@"page"] && sender == self.main) {
+        if (![action[@"value"] isKindOfClass:NSString.class]) return;
+        self.currentPage = action[@"value"];
+        if (![self.currentPage isEqual:@"overview"]) [self.activity clear];
+        if ([self.currentPage isEqual:@"overview"] || [self.currentPage isEqual:@"power"]) {
+            [self.main callAsyncJavaScript:@"VoltideUI.syncTrace(JSON.parse(recent));"
+                arguments:@{@"recent":VTJSON([self.trace rowsForMinutes:30])}
+                inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+        }
+        return;
+    }
+    if ([type isEqual:@"exportTrace"] && sender == self.main) {
+        if ([action[@"value"] isKindOfClass:NSNumber.class]) [self exportTrace:[action[@"value"] integerValue]];
+        return;
+    }
+    if ([type isEqual:@"activityMonitor"]) {
+        NSWorkspace *ws = NSWorkspace.sharedWorkspace;
+        NSURL *url = [ws URLForApplicationWithBundleIdentifier:@"com.apple.ActivityMonitor"];
+        if (url) [ws openApplicationAtURL:url configuration:NSWorkspaceOpenConfiguration.configuration completionHandler:nil];
+        return;
+    }
     if ([type isEqual:@"window"]) {
         NSString *page = [action[@"value"] isKindOfClass:NSString.class] ? action[@"value"] : @"overview";
         [self open:page];
@@ -628,7 +815,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         }];
         return;
     }
-    NSArray *allowed = @[@"refresh",@"pref",@"erase",@"limit",@"once",@"delta",@"drain",@"led",
+    NSArray *allowed = @[@"refresh",@"pref",@"erase",@"limit",@"once",@"delta",@"drain",
                          @"idle",@"beforeSleep",@"calibration"];
     if (![allowed containsObject:type]) { reject(@"invalid"); return; }
     [self submit:action from:sender];

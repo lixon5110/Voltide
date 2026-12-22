@@ -1,0 +1,93 @@
+'use strict';
+// Deliberately sample much faster than the meter. An interrupted animation
+// must be able to change direction without replacing its running nodes.
+const {readFileSync}=require('node:fs');
+const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
+const assert=require('node:assert/strict');
+const {webkit}=require('playwright');
+const inject=['Core/engine.js','tests/fixture.js','tests/demo.js'].map(p=>readFileSync(p,'utf8')).join('\n');
+const url=pathToFileURL(resolve('UI/index.html')).href;
+
+(async()=>{
+  const browser=await webkit.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:1064,height:690},reducedMotion:'no-preference'});
+    page.setDefaultTimeout(8000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript({content:inject});
+    await page.goto(url);
+    await page.locator('.trace-watts .lineTrace').waitFor({state:'attached'});
+    await page.evaluate(()=>{
+      window.nextFrame=()=>new Promise(r=>requestAnimationFrame(r));
+      window.sample=(n,refresh=false)=>{
+        const f=demoFixture;
+        const current=Math.round(1510+650*Math.sin(n/2));
+        const load=37000-Math.round(current*12.14);
+        Object.assign(f.hardware,{milliamps:current,loadMilliwatts:load,inputMilliwatts:37000});
+        f.now+=1000;
+        const b=Voltide.electric(f.hardware);
+        const row=[f.now,b.watts,b.voltage,b.current,b.load,b.input,b.inputVoltage,b.inputCurrent,+b.estimatedLoad,b.temperature,1];
+        VoltideUI.live(b,row);
+        if(refresh)VoltideUI.receive(f.run('refresh'));
+      };
+    });
+    const stats=await page.evaluate(async()=>{
+      await document.fonts.ready;
+      await nextFrame();
+      const beam=$('.ribbon .beam'),pulse=beam.getAnimations()[0],rail=$('.sideglass');
+      const line=$('.trace-watts .lineTrace'),start=line.getAttribute('d');
+      const fork=$('.ribbon > path'),clip=$('.ribbon clipPath path');
+      const path=new Set(),label=new Set(),delays=[];
+      const first=pulse?.currentTime;
+      let retained=true,matched=true,previous=await nextFrame();
+      for(let i=0;i<85;i++){
+        if(i%5===0)sample(i/5,i%20===0);
+        const now=await nextFrame();
+        delays.push(now-previous);previous=now;
+        retained &&= rail===$('.sideglass') && beam===$('.ribbon .beam') && line===$('.trace-watts .lineTrace')
+          && pulse===beam.getAnimations()[0] && fork===$('.ribbon > path');
+        const d=fork.getAttribute('d');
+        matched &&= d===clip.getAttribute('d');
+        path.add(d);label.add($('.ribbon .flowValue').getAttribute('y'));
+      }
+      delays.sort((a,b)=>a-b);
+      return {retained,matched,frames:delays.length,p50:Math.round(delays[42]),p95:Math.round(delays[80]),
+        continuous:pulse?.currentTime>first,drawn:line.getAttribute('d')!==start,shapes:path.size,labels:label.size};
+    });
+    console.log('WebKit stress sample · frame intervals in ms',stats);
+    for(const key of ['retained','matched','drawn','continuous'])assert.equal(stats[key],true,key);
+    assert.ok(stats.shapes>12&&stats.labels>12);
+    const transitions=await page.evaluate(async()=>{
+      const rail=$('.sideglass');
+      for(const section of ['health','overview','power','shortcuts','overview','power']){
+        VoltideUI.go(section);
+        await nextFrame();
+      }
+      const pageIn=$('.page').getAnimations().length>0;
+      const cursor=$('.traceCanvas');
+      cursor.focus();
+      cursor.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));
+      const tooltip=$('.scrubber').textContent;
+      sample(18,true);
+      return {rail:rail===$('.sideglass'),pageIn,active:$('.navitem[aria-current]').dataset.val,
+        focus:cursor===document.activeElement,stableTooltip:tooltip===$('.scrubber').textContent&&!$('.scrubber').hidden};
+    });
+    assert.deepEqual(transitions,{rail:true,pageIn:true,active:'power',focus:true,stableTooltip:true});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(()=>!canMove());
+    const reduce=await page.evaluate(async()=>{
+      VoltideUI.go('overview');await nextFrame();
+      sample(20);const path=$('.ribbon > path').getAttribute('d');
+      await nextFrame();
+      return [document.getAnimations().length, path===$('.ribbon > path').getAttribute('d')];
+    });
+    assert.deepEqual(reduce,[0,true]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>VoltideUI.receive(demoFixture.pref('motion',false)));
+    assert.equal(await page.evaluate(()=>canMove()||document.getAnimations().length),0);
+    assert.deepEqual(errors,[]);
+    console.log('Continuous flow, matched clips, navigation, cursor retention and both motion preferences passed.');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

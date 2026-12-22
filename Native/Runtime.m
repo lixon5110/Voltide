@@ -41,6 +41,7 @@
     ctx[@"saveState"] = ^BOOL(NSString *text) {
         return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
     };
+    ctx[@"edition"] = VTBundleLanguage();
     ctx[@"initialState"] = VTParse(saved) ? saved : @"null";
     NSString *code = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!code.length) return nil;
@@ -48,7 +49,7 @@
     JSValue *setup = [ctx evaluateScript:
         @"const step = Voltide.create(JSON.parse(initialState),"
           "(method,path,body) => JSON.parse(transport(method,path,body == null ? '' : JSON.stringify(body))),"
-          "m => !!saveState(JSON.stringify(m)));"
+          "m => !!saveState(JSON.stringify(m)), edition);"
           "globalThis.runStep = raw => JSON.stringify(step(JSON.parse(raw)));"
           "true;"];
     if (!setup.toBool) return nil;

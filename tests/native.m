@@ -31,7 +31,8 @@ int main(void) {
         NSDictionary *live = [meter electric:@{@"present":@YES,@"millivolts":@12140,
             @"instantMilliamps":@(-280),@"plugged":@YES,@"inputMilliwatts":@22910,
             @"inputMillivolts":@20120,@"loadMilliwatts":@27000}];
-        if (![VTMenuTitle(@{},live) isEqual:@"12.14 V  27.00 W"]) return 11;
+        if (![VTMenuTitle(@{},live) isEqual:@"12.14 V  −3.40 W"]) return 11;
+        if (![VTMenuTitle(@{@"prefs":@{@"statusStyle":@"live"}},live) isEqual:@"12.14 V  27.00 W"]) return 28;
         NSDictionary *testMenu = @{@"b":@{@"present":@YES,@"percent":@80},
             @"prefs":@{@"statusStyle":@"adapter",@"showLevel":@YES}};
         if (![VTMenuTitle(testMenu,live) isEqual:@"80%  20.12 V  22.91 W"]) return 12;
@@ -41,8 +42,8 @@ int main(void) {
         NSDictionary *legacy = @{@kIOPSVoltageKey:@11980,@kIOPSCurrentKey:@(-250),
             @kIOPSPowerSourceStateKey:@kIOPSACPowerValue,@kIOPSIsPresentKey:@YES};
         NSDictionary *frame = [meter electric:VTTestMeterSource(@{},legacy)];
-        if (![VTMenuTitle(@{},frame) isEqual:@"11.98 V  Batt −3.00 W"]) return 16;
-        if (![VTMenuTitle(@{@"host":@{@"systemLanguage":@"zh"}},frame) isEqual:@"11.98 V  电池 −3.00 W"]) return 17;
+        if (![VTMenuTitle(@{@"prefs":@{@"statusStyle":@"live",@"language":@"en"}},frame) isEqual:@"11.98 V  Batt −3.00 W"]) return 16;
+        if (![VTMenuTitle(@{@"prefs":@{@"statusStyle":@"live"},@"host":@{@"systemLanguage":@"en"}},frame) isEqual:@"11.98 V  电池 −3.00 W"]) return 17;
         NSDictionary *valid = @{@"instantMilliamps":@0,@"millivolts":@12000,@"plugged":@NO};
         if (![VTTestMeterSource(valid,legacy) isEqual:valid]) return 18;
         frame = [meter electric:VTTestMeterSource(@{@"millivolts":@0,@"milliamps":@62000},legacy)];
@@ -55,14 +56,39 @@ int main(void) {
         NSDictionary *ja = @{@"systemLanguage":@"ja"};
         if (VTLanguageFor(@{@"language":@"auto"},ja) != VTJapanese ||
             VTLanguageFor(@{@"language":@"en"},ja) != VTEnglish) return 25;
-        if (![VTMenuTitle(@{@"host":ja},frame) isEqual:@"11.98 V  電池 −3.00 W"]) return 26;
+        if (![VTMenuTitle(@{@"prefs":@{@"statusStyle":@"live",@"language":@"auto"},@"host":ja},frame) isEqual:@"11.98 V  電池 −3.00 W"]) return 26;
         if (![VTMeterTooltip(testMenu,live,VTJapanese) containsString:@"消費電力   27.00 W"]) return 27;
+        if (VTLanguageFor(nil,ja) != VTChinese ||
+            VTLanguageFor(@{},@{@"systemLanguage":@"en"}) != VTChinese ||
+            VTLanguageFor(nil,@{@"edition":@"en",@"systemLanguage":@"ja"}) != VTEnglish ||
+            VTLanguageFor(nil,@{@"edition":@"ja",@"systemLanguage":@"zh"}) != VTJapanese) return 29;
         NSLog(@"English, Japanese, Simplified Chinese and system language selection passed.");
+        VTTrace *trace = [VTTrace new];
+        NSArray *a = [trace append:live time:1000 interval:1];
+        if (a.count != 11 || [a[10] boolValue] || [trace append:live time:1267 interval:1]) return 30;
+        if (![[trace append:frame time:2000 interval:1][10] boolValue]) return 31;
+        [trace interrupt];
+        if ([[trace append:live time:3000 interval:1][10] boolValue]) return 32;
+        if ([[trace append:frame time:6000 interval:1][10] boolValue]) return 33;
+        if (![[trace append:@{@"watts":@0} time:11000 interval:5][10] boolValue]) return 34;
+        NSString *csv = VTTraceCSV([trace rowsForMinutes:1]);
+        if (![csv containsString:@"1970-01-01T00:00:01.000Z,-3.4,12.14,-280,27,22.91,20.12,"] ||
+            ![csv containsString:@"1970-01-01T00:00:11.000Z,0,,,,,,,0,,1\r\n"]) return 35;
+        [trace append:live time:500 interval:1]; // clock rollback
+        if ([trace rowsForMinutes:30].count != 1) return 36;
+        for (long long i=1; i<=3700; ++i) [trace append:live time:(i+1)*500 interval:1];
+        if ([trace rowsForMinutes:30].count != 3601 || [trace rowsForMinutes:5].count != 601 ||
+            [trace rowsForMinutes:1].count != 121 || [trace rowsForMinutes:2].count) return 37;
+        if (![VTTraceCSV(@[a]).lowercaseString hasSuffix:@",0\r\n"]) return 38;
+        [trace clear];
+        if ([trace rowsForMinutes:1].count) return 39;
+        NSLog(@"Rolling 30-minute power trace, gaps, zero readings, timestamps, CSV and erase passed.");
         NSLog(@"Read-only live meter, menu bar labels, power direction and sensor loss passed.");
         VTRuntime *runtime = [[VTRuntime alloc] init];
         if (!runtime) return 5;
         NSDictionary *first = [runtime step:@{@"type":@"refresh"} host:VTDevice()];
         if (![first[@"connection"] isEqual:@"missing"] || ![first[@"prefs"][@"threshold"] isEqual:@37]) return 6;
+        if (![first[@"prefs"][@"language"] isEqual:@"zh"] || ![first[@"prefs"][@"statusStyle"] isEqual:@"battery"]) return 40;
         NSDictionary *updated = [runtime step:@{@"type":@"pref",@"key":@"threshold",@"value":@39} host:VTDevice()];
         if (updated[@"error"] != NSNull.null || ![updated[@"prefs"][@"threshold"] isEqual:@39]) return 7;
         VTRuntime *second = [VTRuntime new];

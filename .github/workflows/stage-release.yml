@@ -44,7 +44,7 @@ jobs:
             const {data: a} = await actions.getArtifact({...context.repo, artifact_id: m.artifact})
             assert.equal(a.workflow_run.id, m.run)
             assert.equal(a.digest, 'sha256:' + m.archiveSHA256)
-            assert.match(a.name, /^Voltide-packages-macos-/)
+            assert.equal(a.name, 'Voltide-packages-macos-26')
             assert(!a.expired)
             const {data: draft} = await repos.getRelease({...context.repo, release_id: m.release})
             assert(draft.draft && draft.tag_name === m.tag && draft.target_commitish === m.commit)
@@ -72,10 +72,12 @@ jobs:
             const hash = data => require('node:crypto').createHash('sha256').update(data).digest('hex')
             const m = JSON.parse(process.env.MANIFEST)
             const types = new Map()
-            for (const arch of ['arm64', 'intel-x86_64', 'universal']) {
-              const base = 'Voltide-' + m.tag.slice(1) + '-' + arch
-              types.set(base + '.dmg', 'application/x-apple-diskimage')
-              types.set(base + '.zip', 'application/zip')
+            for (const language of ['zh-Hans', 'en', 'ja']) {
+              for (const arch of ['arm64', 'intel-x86_64', 'universal']) {
+                const base = ['Voltide', m.tag.slice(1), language, arch].join('-')
+                types.set(base + '.dmg', 'application/x-apple-diskimage')
+                types.set(base + '.zip', 'application/zip')
+              }
             }
             types.set('Voltide-preview.html', 'text/html')
             types.set('SHA256SUMS.txt', 'text/plain')
@@ -105,4 +107,4 @@ jobs:
               assert.equal(asset.digest, 'sha256:' + hash(data))
               core.info(name + ' ' + asset.digest)
             }
-            core.info('Verified all eight files. The release is still a draft.')
+            core.info('Verified ' + types.size + ' files. The release is still a draft.')

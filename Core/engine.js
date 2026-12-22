@@ -4,8 +4,9 @@
   'use strict';
   const MINUTE = 60000, DAY = 1440 * MINUTE;
   const basePrefs = {
-    appearance: 'auto', language: 'auto', statusStyle: 'live', showLevel: false, meterInterval: 1, notifications: false,
-    heat: false, threshold: 37, low: 20, reminder: 80, record: true, schedules: []
+    appearance: 'auto', language: 'zh', statusStyle: 'battery', showLevel: false, meterInterval: 1, notifications: false,
+    heat: false, threshold: 37, drawAlert: 0, showApps: true, motion: true,
+    popoverFlow: true, popoverReadings: false, low: 20, reminder: 80, record: true, schedules: []
   };
   const defaults = () => ({ prefs: { ...basePrefs, schedules: [] }, history: [], log: [],
     runs: {}, hold: null, drain: null, owner: null });
@@ -54,7 +55,9 @@
       labels.liveZh=batteryV+'  电池 '+batteryW;
       labels.liveJa=batteryV+'  電池 '+batteryW;
     }
-    return {voltage,current,watts,input,load,estimatedLoad,inputVoltage,inputCurrent:inputMA,labels};
+    const rawTemp=clean(n.temp,-2000,8000);
+    const temperature=rawTemp ? round(rawTemp/100) : null;
+    return {voltage,current,watts,input,load,estimatedLoad,inputVoltage,inputCurrent:inputMA,temperature,labels};
   }
 
   // IOPS gives the user-visible level. The raw cell capacities, if available,
@@ -68,19 +71,21 @@
       ?? clean(n.max, 101, 50000);
     const design = clean(n.design, 100, 50000);
     const readings = electric(n);
-    const temp = clean(n.temp, -2000, 8000);
     return {
       present: n.present === true && percent != null,
       percent: percent == null ? null : Math.min(100, Math.round(percent)),
       plugged: n.plugged === true, charging: n.charging === true, full: n.full === true,
-      capacity, design,
+      capacity, design, nominal:clean(n.nominal,100,50000),
+      condition:['good','fair','poor','check','replace'].includes(n.condition)?n.condition:null,
+      lowPower:typeof n.lowPower==='boolean'?n.lowPower:null,
+      adapterV:n.plugged && number(n.ratedMV,1000,60000)?n.ratedMV/1000:null,
+      adapterA:n.plugged && number(n.ratedMA,1,20000)?n.ratedMA/1000:null,
       remaining: clean(n.rawCurrent, 0, 50000),
       health: design && capacity ? Math.min(100, Math.round(100 * capacity / design)) : null,
-      temperature: temp == null || temp === 0 ? null : round(temp / 100),
       cycles: clean(n.cycles, 0, 100000),
       ...readings,
       drainMinutes: percent > 60 ? 30 : percent > 35 ? 15 : 5,
-      adapter: clean(n.adapter, 1, 400),
+      adapter: n.plugged ? clean(n.adapter, 1, 400) : null,
       minutes: clean(n.minutes, 1, 1440),
       lidClosed: n.lidClosed === true
     };
@@ -97,7 +102,9 @@
       case 'language': return ['auto','zh','en','ja'].includes(value);
       case 'statusStyle': return ['live','battery','adapter','voltage','load','power','inputVoltage','input','both','icon','percent'].includes(value);
       case 'meterInterval': return [1,2,5].includes(value);
-      case 'showLevel': return typeof value === 'boolean';
+      case 'showLevel': case 'showApps': case 'motion': case 'popoverFlow': case 'popoverReadings':
+        return typeof value === 'boolean';
+      case 'drawAlert': return [0,10,15,20,25,30,40,50,60,80,100].includes(value);
       case 'notifications': case 'heat': case 'record': return typeof value === 'boolean';
       case 'threshold': return int(value, 32, 45);
       case 'low': return int(value, 10, 40);
@@ -109,15 +116,23 @@
     }
   }
 
-  function restore(source) {
+  function restore(source, edition = 'zh') {
     const m = defaults();
+    // Each signed download identifies its edition. A different edition is an
+    // explicit language choice. Legacy automatic settings adopt the package.
+    m.edition = ['zh','en','ja'].includes(edition) ? edition : 'zh';
+    m.prefs.language = m.edition;
     if (!source || typeof source !== 'object') return m;
     for (const key of Object.keys(basePrefs)) {
       if (validPref(key, source.prefs?.[key])) m.prefs[key] = source.prefs[key];
     }
-    // v0.1 recorded its default 'both' on the first save. Migrate the
-    // default once. Keep explicit compact display choices and historical data.
-    if (source.prefs?.statusStyle === 'both' && source.prefs?.meterInterval == null) m.prefs.statusStyle='live';
+    if (source.edition !== m.edition && (source.edition || m.edition !== 'zh' || m.prefs.language === 'auto'))
+      m.prefs.language = m.edition;
+    // Previous releases saved their factory defaults. Migrate once, keeping
+    // all compact selections and any later explicit system-watts selection.
+    if (!source.edition && (source.prefs?.statusStyle === 'live' ||
+        (source.prefs?.statusStyle === 'both' && source.prefs?.meterInterval == null)))
+      m.prefs.statusStyle = 'battery';
     if (Array.isArray(source.history))
       m.history = source.history.slice(-2017).filter(row => Array.isArray(row) && [7,12].includes(row.length)
         && row.every(v => v == null || Number.isFinite(v)) && int(row[1], 0, 100) && row[0] > 0)
@@ -158,7 +173,7 @@
       systemTopUp: osState?.ChargingToFullOverride === true,
       delta: native ? null : cfg.lowerLimitDelta, once: cfg.chargeOnceTarget || 0,
       sleep: !!caps.sleepHooks, beforeSleep: !!cfg.disableChargingPreSleep,
-      idle: !!cfg.preventIdleSleep, led: caps.magSafeLED ? cfg.controlMagSafeLED || 'disabled' : null,
+      idle: !!cfg.preventIdleSleep, lightManaged: !!caps.magSafeLED && ['enabled','always-off'].includes(cfg.controlMagSafeLED),
       adapterOn, unsafeSleep: cfg.preventSleepOnAdapterDisable === true,
       adapterUntil: Date.parse(cfg.adapterDisableUntil) || null,
       disabledUntil: Date.parse(cfg.disableUntil) || null,
@@ -173,14 +188,15 @@
       && (c.delta == null || limit - c.delta >= 11);
   }
 
-  function create(source, send, save) {
-    const m = restore(source);
-    let previous = null, lastError = null, lastErrorAt = 0;
+  function create(source, send, save, edition = 'zh') {
+    const m = restore(source,edition);
+    let previous = null, lastError = null, lastErrorAt = 0, draw = null, warned = -Infinity;
+    let migrate = !!source && source.edition !== m.edition;
     return function step(input) {
       const now = input.now, action = input.action || { type:'tick' };
       const b = battery(input.hardware), service = input.service, prefs = m.prefs;
       const events = [];
-      let c = null, dirty = false, error = null, connection = service;
+      let c = null, dirty = migrate, error = null, connection = service;
       const activeService = ['managed','external'].includes(service);
       const stopping = action.type === 'quit' || action.type === 'sleep';
       function log(code, value = null, notify = true) {
@@ -192,7 +208,7 @@
       function flush() {
         if (!dirty) return;
         check(save(m) === true, 'storage');
-        dirty = false;
+        dirty = migrate = false;
       }
       function request(method, path, value) {
         const response = send(method, path, value);
@@ -339,11 +355,6 @@
             m.drain.until = c.adapterUntil;
             log('discharging', v, false);
             break;
-          case 'led':
-            check(c?.led && ['disabled','enabled','always-off'].includes(v), 'unsupported');
-            write('/magsafe-led', v);
-            check(c.led === v, 'unconfirmed');
-            break;
           case 'idle': case 'beforeSleep':
             check(c?.sleep && typeof v === 'boolean', 'unsupported');
             write(action.type === 'idle' ? '/prevent-idle-sleep' : '/disable-charging-pre-sleep', v);
@@ -423,6 +434,22 @@
         if (error !== lastError || now - lastErrorAt > 30 * MINUTE) {
           log('failure', error, ['tick','wake','quit','sleep'].includes(action.type));
           lastError = error; lastErrorAt = now;
+        }
+      }
+      // Discharge notifications are advisory only. Never accumulate stale
+      // observations through sleep, a missing sensor or a clock jump.
+      if (!prefs.notifications || !prefs.drawAlert || stopping || !b.present || b.plugged ||
+          b.watts == null || -b.watts < prefs.drawAlert || action.type === 'erase' ||
+          (action.type === 'pref' && action.key === 'drawAlert')) {
+        draw = null;
+      } else if (action.type === 'tick' || action.type === 'wake') {
+        if (!draw || now-draw.last > 35000 || now < draw.last) draw = {start:now, fired:false};
+        draw.last = now;
+        if (warned > now) warned = -Infinity;
+        if (!draw.fired && now-draw.start >= 2*MINUTE && now-warned >= 15*MINUTE) {
+          draw.fired = true;
+          warned = now;
+          log('highDraw',prefs.drawAlert);
         }
       }
       if (!stopping && b.present && action.type !== 'erase') {

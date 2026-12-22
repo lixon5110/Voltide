@@ -42,7 +42,7 @@ echo 'fe4e3900c3388278c3af0892ae17dae12f800667bad24ce538ffda2e811f0d8f  batt.tar
 echo '5c2106741d881844ed6fbaf656a61f58c16bea2cbed93270ee75203f9af65100  batt' | /usr/bin/shasum -a 256 -c - || exit 62
 /bin/rm batt.tar.gz
 chmod 0700 batt
-echo '{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":false,"disableChargingPreSleep":true,"preventSystemSleep":false,"preventSleepOnAdapterDisable":false}' > batt.json
+echo '{"limit":80,"lowerLimitDelta":5,"controlMagSafeLED":"disabled","preventIdleSleep":false,"disableChargingPreSleep":true,"preventSystemSleep":false,"preventSleepOnAdapterDisable":false}' > batt.json
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

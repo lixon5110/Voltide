@@ -14,12 +14,17 @@ static inline NSString *VTSystemLanguage(NSArray<NSString *> *preferred) {
     }
     return @"en";
 }
+static inline NSString *VTBundleLanguage(void) {
+    id pref = [NSBundle.mainBundle objectForInfoDictionaryKey:@"VTDefaultLanguage"];
+    return [pref isEqual:@"en"] ? @"en" : [pref isEqual:@"ja"] ? @"ja" : @"zh";
+}
 static inline VTLanguage VTLanguageFor(NSDictionary *prefs, NSDictionary *device) {
     NSString *name = prefs[@"language"];
-    if (!name || [name isEqual:@"auto"]) name = device[@"systemLanguage"];
+    if (!name) name = device[@"edition"] ?: VTBundleLanguage();
+    if ([name isEqual:@"auto"]) name = device[@"systemLanguage"] ?: @"en";
     if ([name isEqual:@"zh"]) return VTChinese;
     if ([name isEqual:@"ja"]) return VTJapanese;
-    return VTEnglish;
+    return [name isEqual:@"en"] ? VTEnglish : VTChinese;
 }
 static inline NSString *VTText(VTLanguage language, NSString *zh, NSString *en, NSString *ja) {
     return language == VTJapanese ? ja : language == VTChinese ? zh : en;

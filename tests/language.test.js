@@ -19,7 +19,7 @@ test('all strings have three translations with matching placeholders',()=>{
       if(locales[i]==='en')assert.doesNotMatch(pattern,/\p{Script=Han}|\p{Script=Katakana}/u,key);
     }
   }
-  for(const view of ['components','flow','views','charts','app']){
+  for(const view of ['components','flow','views','charts','monitor','dashboard','app']){
     const source=readFileSync('UI/'+view+'.js','utf8');
     for(const [_,key] of source.matchAll(/\bt\('([^']+)'(?=[,)])/g)) assert(has(key),key);
   }
@@ -39,7 +39,7 @@ test('language follows the host or an explicit choice across restarts',()=>{
   }
   assert.equal(f.pref('language','auto').error,null);
   assert.equal(language('auto','other'),'en');
-  assert.equal(restore({prefs:{language:'__proto__'}}).prefs.language,'auto');
+  assert.equal(restore({prefs:{language:'__proto__'}}).prefs.language,'zh');
   assert.deepEqual(f.writes,[]);
 });
 
@@ -54,4 +54,32 @@ test('a missing system load is identified in every language',()=>{
     assert.equal(meterLabel(code,fallback,'load'),'— W');
     assert.equal(meterLabel(code,fallback,'battery'),'12.00 V  −6.00 W');
   }
+});
+
+test('edition wins over every macOS locale and legacy automatic defaults, manual changes persist',()=>{
+  for(const edition of locales){
+    for(const system of [...locales,'de']){
+      const f=fixture();
+      f.host.systemLanguage=system;f.host.edition=edition;
+      f.restart();
+      assert.equal(f.run().prefs.language,edition);
+      assert.equal(f.run().prefs.statusStyle,'battery');
+      f.store={prefs:{language:'auto',statusStyle:'live'},history:[[f.now,40,30,5,1,99,3]]};
+      f.restart();
+      assert.equal(f.run().prefs.language,edition);
+      assert.equal(f.run().prefs.statusStyle,'battery');
+      assert.equal(f.store.history.length,1);
+      f.pref('language','ja');f.pref('statusStyle','live');f.restart();
+      assert.equal(f.run().prefs.language,'ja');assert.equal(f.run().prefs.statusStyle,'live');
+      f.pref('language','auto');f.restart();
+      assert.equal(f.run().prefs.language,'auto');
+      f.host.edition=edition==='zh'?'en':'zh';f.restart();
+      assert.equal(f.run().prefs.language,f.host.edition);assert.equal(f.store.edition,f.host.edition);
+      assert.deepEqual(f.writes,[]);
+    }
+  }
+  assert.equal(restore().prefs.language,'zh');
+  assert.equal(restore({prefs:{language:'en'}}).prefs.language,'en');
+  assert.equal(restore(null,'invalid').prefs.language,'zh');
+  assert.equal(language(undefined,'en'),'zh');
 });

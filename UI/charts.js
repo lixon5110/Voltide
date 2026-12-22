@@ -1,6 +1,6 @@
 'use strict';
 const series = {
-  level:[1,'%'], voltage:[7,'V'], load:[8,'W'], watts:[3,'W'], input:[9,'W'], temp:[2,'°C']
+  level:[1,'%'], voltage:[7,'V'], load:[8,'W'], watts:[3,'W'], input:[9,'W'], temp:[2,'°C'],health:[5,'%'],cycles:[6,'']
 };
 const chartName = key => t('chart.'+key);
 let plotted=[];
@@ -13,7 +13,7 @@ function chart(large=false) {
   if (rows.length>=2 && state.prefs.record && b.present && live!=null && last[0]<end) {
     rows.push([end,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles,b.voltage,b.load,b.input,b.inputVoltage,b.current]);
   }
-  const head = large?seg('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('metric')):
+  const head = large?select('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('metric')):
     `<h2>${icon('chart-spline')}${t('levelTrend')}</h2>`;
   let out = `<div class="chart card ${large?'large':''}"><div class="caption">${head}
     ${seg('range',range,[[6,t('range6h')],[24,t('range24h')],[168,t('range7d')]],t('period'))}</div>`;
@@ -31,8 +31,8 @@ function chart(large=false) {
       </div></div>`;
   }
   const values=rows.map(row=>row[field]);
-  const lo=key==='level'?0:key==='voltage'?Math.floor(4*(Math.min(...values)-.02))/4:key==='temp'?Math.floor((Math.min(...values)-2)/5)*5:Math.min(0,Math.floor(Math.min(...values)/10)*10);
-  const hi=key==='level'?100:key==='voltage'?Math.ceil(4*(Math.max(...values)+.02))/4:key==='temp'?Math.ceil((Math.max(...values)+2)/5)*5:Math.max(10,Math.ceil(Math.max(...values)/10)*10);
+  const lo=key==='level'?0:['health','cycles'].includes(key)?Math.max(0,Math.min(...values)-2):key==='voltage'?Math.floor(4*(Math.min(...values)-.02))/4:key==='temp'?Math.floor((Math.min(...values)-2)/5)*5:Math.min(0,Math.floor(Math.min(...values)/10)*10);
+  const hi=key==='level'?100:key==='health'?Math.min(100,Math.max(...values)+2):key==='cycles'?Math.max(...values)+2:key==='voltage'?Math.ceil(4*(Math.max(...values)+.02))/4:key==='temp'?Math.ceil((Math.max(...values)+2)/5)*5:Math.max(10,Math.ceil(Math.max(...values)/10)*10);
   const px=v=>Math.max(0,Math.min(1000,(v-start)*1000/span));
   const py=v=>100-100*(v-lo)/(hi-lo);
   const d = n=>Number(n.toFixed(2));

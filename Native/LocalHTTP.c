@@ -24,10 +24,6 @@ static bool allowed(const char *method, const char *path, const char *payload) {
     if (!strcmp(path,"/adapter")) return !strcmp(payload,"true");
     if (!strcmp(path,"/adapter/disable"))
         return !strcmp(payload,"\"5m\"") || !strcmp(payload,"\"15m\"") || !strcmp(payload,"\"30m\"");
-    if (!strcmp(path,"/magsafe-led")) {
-        return !strcmp(payload,"\"disabled\"") || !strcmp(payload,"\"enabled\"")
-            || !strcmp(payload,"\"always-off\"");
-    }
     if (!strcmp(path,"/prevent-idle-sleep") || !strcmp(path,"/disable-charging-pre-sleep"))
         return !strcmp(payload,"true") || !strcmp(payload,"false");
     if (!strcmp(path,"/limit") || !strcmp(path,"/lower-limit-delta")) {

@@ -1,11 +1,11 @@
 {
   "name": "voltide-macos",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Development checks for the embedded Voltide interface",
   "scripts": {
     "test": "bash scripts/check.sh",
-    "test:ui": "node tests/ui.cjs",
+    "test:ui": "node tests/ui.cjs && node tests/motion.cjs",
     "capture": "node tests/capture.cjs",
     "preview": "node scripts/preview.mjs"
   },

@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-node --test tests/engine.test.js tests/language.test.js
+node --test tests/engine.test.js tests/language.test.js tests/trace.test.js
 python3 tests/transport.py
 python3 tests/service.py
 python3 tests/docs.py

@@ -1,11 +1,12 @@
 'use strict';
-let state, locale = 'en', dark = false, view = 'overview', metric = 'voltage', range = 24;
+let state, locale = 'zh', dark = false, view = 'overview', metric = 'voltage', range = 24;
 let waiting = false, resizing = false, busyControl = null;
 const $ = selector => document.querySelector(selector);
 const t = (key,...args) => VTStrings.text(locale,key,...args);
 const panel = location.hash === '#menu' || window.voltidePanel === true;
 const pages = {overview:'page.overview',control:'page.control',health:'page.health',
-  tasks:'page.tasks',calibrate:'page.calibrate',settings:'page.settings'};
+  tasks:'page.tasks',calibrate:'page.calibrate',power:'page.power',sleep:'page.sleep',shortcuts:'page.shortcuts',
+  popover:'page.popover',menubar:'page.menubar',settings:'page.settings'};
 const html = x => String(x ?? '').replace(/[&<>"']/g, ch =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const icon = (name, size=18, cls='') => `<svg class="icon ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ''}</svg>`;
@@ -14,7 +15,7 @@ const button = (act,label,ico,cls='',v=null,disabled=false) => `<button type="bu
 const tool = (act,label,ico,value,cls='') => `<button type="button" class="tool ${cls}" ${attr(act,value)} aria-label="${html(label)}" title="${html(label)}">${icon(ico,18)}</button>`;
 const toggle = (act,label,on,disabled=false) => `<button type="button" class="switch" role="switch" aria-label="${html(label)}" aria-checked="${!!on}" ${attr(act,!on)} ${disabled?'disabled':''}><span></span></button>`;
 const seg = (act,value,choices,label='') => `<div class="segment" role="group" aria-label="${html(label)}">${choices.map(([v,l]) =>
-  `<button type="button" ${attr(act,v)} aria-pressed="${value===v}">${l}</button>`).join('')}</div>`;
+  `<button type="button" ${attr(act,v)} aria-pressed="${value===v}">${act==='liveMetric'?'<i class="tabPill"></i>':''}${l}</button>`).join('')}</div>`;
 const select = (act,value,options,label,disabled=false) => `<label class="select"><select data-select="${act}" aria-label="${html(label)}" ${disabled?'disabled':''}>${options.map(([v,l])=>`<option value="${html(v)}" ${v===value?'selected':''}>${html(l)}</option>`).join('')}</select>${icon('chevron-down',14)}</label>`;
 const caption = (title, ico, end = '') => `<div class="caption"><h2>${title}</h2>${end}</div>`;
 const row = (ico,title,sub,end,cls='') => `<div class="row ${cls}"><div class="rowText"><h3>${title}</h3>${sub?`<p>${sub}</p>`:''}</div><div class="end">${end}</div></div>`;

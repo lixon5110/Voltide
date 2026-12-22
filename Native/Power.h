@@ -19,3 +19,12 @@ NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, VTLanguage la
 #ifdef VT_RUNTIME_TEST
 NSDictionary *VTTestMeterSource(NSDictionary *raw, NSDictionary *source);
 #endif
+
+// Main-thread, bounded, RAM-only samples. No persisted history or controls.
+@interface VTTrace : NSObject
+- (NSArray *)append:(NSDictionary *)frame time:(long long)milliseconds interval:(NSInteger)seconds;
+- (NSArray<NSArray *> *)rowsForMinutes:(NSInteger)minutes;
+- (void)interrupt;
+- (void)clear;
+@end
+NSString *VTTraceCSV(NSArray<NSArray *> *rows);

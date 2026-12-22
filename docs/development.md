@@ -13,35 +13,34 @@ open build/Voltide.app
 
 The build invokes Apple Clang for arm64 and x86_64 with a minimum deployment target of macOS 13. It checks the app property list, verifies both architectures and signs the bundle ad hoc. A local identity can be supplied through `CODESIGN_IDENTITY`. The build script does not submit the app for notarization.
 
-To package both formats, run the following after building the app. The first command is optional and requires Node.js 22 or later.
+## Build the localized packages
 
-```sh
-node scripts/preview.mjs
-bash scripts/package.sh
-(cd dist && shasum -a 256 -c SHA256SUMS.txt)
-```
-
-Packaging keeps the universal app and creates two signed, single-architecture copies with `lipo`. For each of `arm64`, `intel-x86_64` and `universal`, it verifies the disk image, mounts it read-only, expands the ZIP into a temporary directory, verifies signatures and architectures, then compares the executables and property lists with the original. A complete release includes the six packages, the offline preview and a checksum file covering those seven downloads.
-
-On a clean GitHub-hosted macOS runner, `--launch-test` copies the app matching the host CPU out of the mounted DMG. [The launch check](../tests/launch.m) starts that production executable and watches for a visible main window before requesting a standard quit. It refuses to run with an existing service or state file. Hosted Macs do not verify physical battery behavior.
-
-The GitHub release also includes a trilingual Finder window with icon positions and standard and Retina backgrounds. For that variant use Python 3.12 and the pinned packaging tools. They stay in the build directory.
+Use Python 3.12 with the pinned disk image tools. Node.js 22 or later builds the standalone preview. Run these commands after building the app.
 
 ```sh
 python3 -m venv build/image-tools
 source build/image-tools/bin/activate
 python3 -m pip install --only-binary=:all: --require-hashes -r scripts/dmg-requirements.txt
-bash scripts/package.sh --artwork
+node scripts/preview.mjs
+bash scripts/package.sh
+(cd dist && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
-Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds. Run `python3 Artwork/icon.py` to regenerate the app icon. The last two commands use Inkscape. Pre-rendered assets are included in the repository.
+Packaging copies the universal app, selects an architecture with `lipo` when necessary, sets `VTDefaultLanguage` and `CFBundleDevelopmentRegion` and signs each finished bundle. Each edition (`zh-Hans`, `en`, `ja`) ships in `arm64`, `intel-x86_64` and `universal`. Each combination has a DMG and a ZIP. The release includes 18 packages, the offline preview and a manifest of the 19 SHA-256 checksums.
+
+Each disk image is mounted read-only. The verifier checks the Applications link, Finder placement, window geometry, volume icon and 1× and 2× TIFF frames. It checks both the mounted app and the expanded ZIP against the architecture, language, source resources and signature. The two bundles must have identical executable, property list and code resources.
+
+On clean GitHub-hosted Macs, `--launch-test` copies the native and universal apps from the mounted images. [The launch check](../tests/launch.m) starts each production executable, waits for the window, then requests a normal quit. It refuses to run with an existing service or state file. A second Intel job uses `--verify-only --launch-test` to verify the exact macOS 26 release archive without rebuilding. Hosted Macs do not verify physical battery behavior.
+
+Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds and guide illustrations. `node Artwork/shadows.mjs` builds small reusable card edges and `python3 Artwork/icon.py` builds the app icon. These development tools use Inkscape. Pre-rendered assets are included.
 
 ## Application boundaries
 
 | Location | Responsibility |
 | --- | --- |
 | [Native/App.m](../Native/App.m) | AppKit window, status item, popover, native confirmations, login item, notifications, CSV file picker and the validated WebKit message handler. |
-| [Native/Power.m](../Native/Power.m) | IOKit and internal-battery IOPS readings, native menu titles, service discovery and JSON conversion. The main app never writes SMC keys. |
+| [Native/Power.m](../Native/Power.m) | IOKit and internal-battery IOPS readings, native menu titles, service discovery and JSON conversion. The app never writes SMC keys. |
+| [Native/Activity.m](../Native/Activity.m) | Optional CPU ranking for main processes of visible applications. Sampling and icon rendering run off the main thread. |
 | [Native/Runtime.m](../Native/Runtime.m) | Private JavaScriptCore context on a serial queue, atomic saves, and the two fixed administrator actions. |
 | [Core/engine.js](../Core/engine.js) | Measurement normalization, capability gates, read-back, temporary override recovery, weekly schedules and history retention. |
 | [Native/LocalHTTP.c](../Native/LocalHTTP.c) | Allowed methods, routes and payloads over local Unix sockets. No redirects or proxy. Responses are capped at 64 KiB. |
@@ -51,11 +50,11 @@ Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds. Run `pyth
 
 ### Live readings and languages
 
-The serial meter queue owns its own JavaScriptCore context. Once every 1, 2 or 5 seconds it reads a small set of properties from `AppleSmartBattery`. It falls back to the internal IOPS power source for missing voltage or current. It prefers `InstantAmperage` and preserves a real zero. The fast path calls only `electric`. It never executes a charging command or records history. The menu bar and visible views receive changed readings. Screen sleep stops this timer. A separate 15-second policy loop handles service state and five-minute history samples.
+The serial meter queue owns its own JavaScriptCore context. Once every 1, 2 or 5 seconds it reads a small set of properties from `AppleSmartBattery`. It falls back to the internal IOPS power source for missing voltage or current. It prefers `InstantAmperage` and preserves a real zero. The fast path calls only `electric`. It never executes a charging command or records history. The menu bar receives changed readings. Visible charts also receive time-stamped samples when the reading is unchanged. A 30-minute RAM buffer keeps at most 3,601 rows and marks interruptions, sleep and clock changes. Weighted means and Wh estimates exclude gaps and split sign changes at zero. [Trace math](../UI/trace.js) retains both extrema when decimating the display. The cursor and calculations use raw samples. The native CSV exporter writes UTC timestamps with milliseconds. Screen sleep stops this timer. A separate 15-second policy loop handles service state and five-minute history samples.
 
-Battery watts equal millivolts times signed milliamps divided by one million. Direct `SystemLoad` and `SystemPowerIn` take priority. If needed, Voltide derives input from the adapter's measured voltage and current, and estimates system demand from input minus signed battery power. On battery alone, the discharge rate can estimate demand. An estimate gets `≈` on screen. When system demand is unavailable the default meter explicitly labels battery watts. Missing fields stay empty in CSV.
+Battery watts equal millivolts times signed milliamps divided by one million. Direct `SystemLoad` and `SystemPowerIn` take priority. If needed, Voltide derives input from the adapter's measured voltage and current, and estimates system demand from input minus signed battery power. On battery alone, the discharge rate can estimate demand. An estimate gets `≈` on screen. The default meter uses battery volts and signed battery watts. The optional system load pair labels a battery fallback when no system reading is available. Missing fields stay empty in CSV.
 
-The app supports `zh`, `en` and `ja`. [Native language selection](../Native/VTLanguage.h) finds the first supported preferred language. The device descriptor carries that choice to WebKit. [UI messages](../UI/strings.js) group three translations per key and support numbered arguments for natural word order. Alerts, notifications, menus and tooltips use the same language preference. The tests check argument parity, system fallback and preference persistence. Preview controls are localized separately in [the offline shell](../tests/preview.html).
+The app supports `zh`, `en` and `ja`. [Native language selection](../Native/VTLanguage.h) uses the signed edition, with `zh` as the default even on other system locales. Only the explicit System option looks up the first supported preferred language. A switch to another language edition applies its language while preserving all other settings. The device descriptor carries that choice to WebKit. [UI messages](../UI/strings.js) group three translations per key and support numbered arguments for natural word order. Alerts, notifications, menus and tooltips use the same language preference. The tests check argument parity, system fallback and preference persistence. Preview controls are localized separately in [the offline shell](../tests/preview.html).
 
 ### Optional charging service
 
@@ -67,6 +66,8 @@ A fresh installation uses a fixed release of [batt v0.10.0](https://github.com/c
 | `batt` inside that archive | `5c2106741d881844ed6fbaf656a61f58c16bea2cbed93270ee75203f9af65100` |
 
 The daemon runs as root under launchd. Its files and upstream license live in `/Library/PrivilegedHelperTools/io.github.lixon5110.Voltide/`. The parent directory is owned by `root:admin` with mode `0710`. batt allows non-root socket clients, so the directory restricts traversal to local administrators. **Any process running as a local administrator can communicate with that service.** The application also recognizes an existing root-owned `/var/run/batt.sock` when accessible. The managed service uses `/Library/LaunchDaemons/io.github.lixon5110.Voltide.batt.plist`. Only the managed installation is eligible for removal through the app.
+
+New installations set `controlMagSafeLED` to `disabled`, leaving the MagSafe indicator under system control. The transport rejects the LED route for every payload. Existing service configurations remain unchanged.
 
 Temperature holds and manual discharge are recorded locally before a request is sent. On a stable connection the app checks the new state after a write. To avoid undoing someone else's changes it abandons automatic recovery when the service identity, temporary cap or timer no longer matches. A scheduled action is recorded before execution to avoid replay after a restart. A crash or connection loss can still require manual recovery. See the [user guide](guide.md).
 
@@ -102,7 +103,7 @@ bash scripts/build.sh --ui-test
 build/VoltideProbe.app/Contents/MacOS/Voltide
 ```
 
-This runs a separate bundle with sample data, checks AppKit menus and status item text, captures the WKWebView and popover in three languages, and exits. It never connects to a charging service.
+This runs a separate bundle with sample data. It checks native glass availability on macOS 26, menu localization and status text, captures the dashboard, power view and popover, then closes and reopens the window to verify both activation policies. The WebKit stress test runs a separate sequence of interrupted power transitions. It checks gradient clocks, clip paths, graph cursor retention and both motion preferences. Frame intervals depend on the rendering host. It never connects to a charging service.
 
 ### Test the real protocol against simulated firmware
 
@@ -121,8 +122,8 @@ Verify the app on an expendable test account with an attended, compatible MacBoo
 
 ## Staging a GitHub release
 
-1. Wait for the macOS workflow to pass on the intended push to `main`. Review one `Voltide-packages-macos-*` artifact, including the three disk images and ZIPs, the preview and all seven hashes in `SHA256SUMS.txt`. The two runners produce independent builds. Keep the eight files from one artifact together.
-2. Create a draft with a semantic version such as `v0.2.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
+1. Wait for the macOS workflow to pass on the intended push to `main`. Review `Voltide-packages-macos-26`, including the nine disk images and matching ZIPs, the preview and all nineteen hashes in `SHA256SUMS.txt`. Keep the twenty files from this one artifact together.
+2. Create a draft with a semantic version such as `v0.3.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
 3. Update [the staging manifest](../releases/draft.json) with the draft ID, source commit, run and artifact IDs, the SHA-256 of the downloaded artifact archive and the SHA-256 of its `SHA256SUMS.txt` file. Review the change before merging it to `main`.
 4. [The staging workflow](../.github/workflows/stage-release.yml) checks the build provenance and hashes before attaching files to that draft. It does not run the archived app, replace existing files, create a tag or publish the release. Re-running it can resume an interrupted upload if the existing files match.
-5. Compare the eight GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.
+5. Compare the twenty GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.

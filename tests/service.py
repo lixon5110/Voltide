@@ -39,7 +39,7 @@ assert plist["ProgramArguments"] == [
 ]
 config = next(line.split("'")[1] for line in installer.splitlines() if line.endswith(" > batt.json"))
 assert json.loads(config) == {
-    "limit":80, "lowerLimitDelta":5, "preventIdleSleep":False,
+    "limit":80, "lowerLimitDelta":5, "controlMagSafeLED":"disabled", "preventIdleSleep":False,
     "disableChargingPreSleep":True, "preventSystemSleep":False, "preventSleepOnAdapterDisable":False
 }
 pins = {file:sha for sha,file in re.findall(r"echo '([a-f0-9]{64})  ([a-z.]+)'",installer)}

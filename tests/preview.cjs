@@ -21,7 +21,7 @@ mkdirSync('build/shots',{recursive:true});
     const find=s=>ui.locator(s).first();
     const click=async s=>{await find(s).click();await find('#app:not([aria-busy])').waitFor();};
     await find('.menuPanel').waitFor();
-    assert.equal(await page.locator('#status').textContent(),'12.14 V  16.45 W');
+    assert.equal(await page.locator('#status').textContent(),'12.14 V  +21.12 W');
     await page.screenshot({path:'build/shots/preview.png'});
     await page.locator('#scene').screenshot({path:'build/shots/preview-menu.png'});
     for(const [code,name] of [['ja','今回だけ満充電'],['en','Top Up'],['auto','充满一次']]){
@@ -29,7 +29,7 @@ mkdirSync('build/shots',{recursive:true});
       await find('[data-act=once]').filter({hasText:name}).waitFor();
     }
     await page.check('#simulate');
-    await page.waitForFunction(()=>!document.querySelector('#status').textContent.includes('16.45 W'));
+    await page.waitForFunction(()=>!document.querySelector('#status').textContent.includes('21.12 W'));
     await page.uncheck('#simulate');
     await page.selectOption('#source','battery');await find('.flowArt.battery').waitFor();
     assert.equal(await page.locator('iframe').getAttribute('height'),'204');
@@ -49,7 +49,9 @@ mkdirSync('build/shots',{recursive:true});
     await page.click('#status');await find('.dashboard').waitFor();
     assert.equal(await find('.limitValue').textContent(),'70%');
     await page.selectOption('#device','missing');
-    await find('.setup').waitFor();
+    await find('.dashboard [data-act=alerts]').waitFor();
+    await click('.navitem[data-val=control]');
+    await find('.control [data-act=install]').waitFor();
     await click('[data-act=install]');
     assert.match(await find('#toast').textContent(),/预览/);
     await page.setViewportSize({width:390,height:844});
@@ -72,6 +74,15 @@ mkdirSync('build/shots',{recursive:true});
       await page.setViewportSize({width,height:800});
       await page.waitForFunction(()=>document.querySelector('#scene').getBoundingClientRect().right<=innerWidth);
       assert.equal(await page.evaluate(()=>document.body.scrollWidth),width);
+    }
+    for(const locale of ['en-US','ja-JP']){
+      const clean=await browser.newPage({locale,reducedMotion:'reduce'});
+      await clean.goto(pathToFileURL(resolve('dist/Voltide-preview.html')).href);
+      await clean.frameLocator('iframe').locator('html[lang=zh-Hans] .menuPanel').waitFor({timeout:5000});
+      assert.equal(await clean.inputValue('#language'),'zh');
+      await clean.selectOption('#language','auto');
+      await clean.frameLocator('iframe').locator('html[lang='+locale.slice(0,2)+']').waitFor({timeout:5000});
+      await clean.close();
     }
     assert.deepEqual(errors,[]);
     console.log('Offline preview passed · sandbox, state sharing, device modes and mobile menu.');

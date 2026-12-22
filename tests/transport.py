@@ -56,7 +56,8 @@ with tempfile.TemporaryDirectory(prefix='vt-',dir='/tmp') as directory:
         for args in [('GET','http://example.org'),('GET','/config?write=1'),('TRACE','/config'),
                      ('POST','/limit','45'),('PUT','/adapter','false'),('PUT','/limit','9'),
                      ('PUT','/limit','101'),('PUT','/adapter/disable','"31m"'),('PUT','/limit','7\n'),
-                     ('PUT','/prevent-system-sleep','true'),('PUT','/magsafe-led','"arbitrary"')]:
+                     ('PUT','/prevent-system-sleep','true'),('PUT','/magsafe-led','"enabled"'),
+                     ('PUT','/magsafe-led','"always-off"'),('PUT','/magsafe-led','"disabled"')]:
             assert not call(*args)[0], args
         assert len(seen)==count
         server.shutdown()

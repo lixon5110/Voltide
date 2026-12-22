@@ -4,12 +4,13 @@
   const f=voltidePreview(q);
   function postMessage({type,value,key,id}){
     if(type==='panelHeight') {document.documentElement.dataset.panelHeight=String(value);return;}
+    if(type==='page')return;
     let ack={type,id};let snapshot;
     switch(type) {
       case 'window': location.hash=''; location.reload();return;
       case 'ready': case 'refresh': snapshot=f.run('refresh');break;
       case 'install':case 'uninstall':case 'quit':case 'repo':case 'batterySettings':
-      case 'export':case 'login':ack.error='preview';snapshot=f.run('refresh');break;
+      case 'activityMonitor':case 'exportTrace':case 'export':case 'login':ack.error='preview';snapshot=f.run('refresh');break;
       default: snapshot=f.run(type,value,key);
     }
     if(type==='ready'&&q.has('page'))ack.page=q.get('page');

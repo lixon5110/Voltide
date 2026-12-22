@@ -58,6 +58,9 @@ func TestVoltideClient(t *testing.T) {
 				t.Fatalf("client failed: %v\n%s", err, out)
 			}
 			saved := f.reloadFile()
+			if saved.ControlMagSafeLED() != "disabled" {
+				t.Fatal("changed MagSafe indicator control")
+			}
 			if saved.UpperLimit() != 100 || saved.ChargeOnceTarget() != 0 || !saved.AdapterDisableUntil().IsZero() {
 				t.Fatal("final configuration did not release the limit and temporary overrides")
 			}

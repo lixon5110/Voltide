@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' about:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-  <title>Voltide 0.2 · 交互预览</title>
+  <title>Voltide 0.3 · 交互预览</title>
   <link rel="icon" type="image/svg+xml" href="APP_MARK">
   <style>
     *{box-sizing:border-box}
@@ -97,7 +97,7 @@
     const language=document.querySelector('#language');
     const system=(navigator.languages||[navigator.language]).map(tag=>tag.toLowerCase().split(/[-_]/)[0])
       .find(code=>VTStrings.locales.includes(code))||'en';
-    let locale=system;
+    let locale='zh';
     const t=key=>VTStrings.text(locale,key);
     function localize(choice) {
       locale=VTStrings.language(choice,system);
@@ -105,7 +105,7 @@
       const tr=(zh,en,ja)=>[zh,en,ja][VTStrings.locales.indexOf(locale)];
       document.documentElement.lang=locale==='zh'?'zh-Hans':locale;
       const title=tr('交互预览','Preview','プレビュー');
-      document.title='Voltide 0.2 · '+title;
+      document.title='Voltide 0.3 · '+title;
       document.querySelector('#demoTitle').textContent=title;
       document.querySelector('nav').setAttribute('aria-label',tr('预览选项','Preview options','プレビュー設定'));
       document.querySelector('[data-mode=menu]').textContent=t('menuBar');
@@ -132,10 +132,10 @@
       resize();
     }
     const src=new TextDecoder().decode(Uint8Array.from(atob("DOCUMENT_BASE64"),c=>c.charCodeAt(0)));
-    let panel=true,night=matchMedia('(prefers-color-scheme: dark)').matches,model,nextPage='overview',menuHeight=280,step=0,last,baseline;
+    let panel=true,night=matchMedia('(prefers-color-scheme: dark)').matches,model,nextPage='overview',menuHeight=280,step=0,last,baseline,origin;
     simulate.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
     function resize() {
-      const w=panel?402:748,h=panel?menuHeight:578,total=h+(panel?37:0);
+      const w=panel?402:1064,h=panel?menuHeight:690,total=h+(panel?37:0);
       const ratio=Math.max(.1,Math.min(stage.clientWidth/w,stage.clientHeight/total,panel?1.15:1));
       frame.width=w;frame.height=h;
       box.style.width=w*ratio+'px';box.style.height=total*ratio+'px';
@@ -157,9 +157,9 @@
       if(night)q.set('dark','');
       model=voltidePreview(q);
       model.host.systemLanguage=system;
-      if(language.value!=='auto')model.pref('language',language.value);
+      model.pref('language',language.value);
       last=null;
-      baseline={...model.hardware};step=0;
+      baseline={...model.hardware};step=0;origin=model.now;
       menuHeight=source.value==='charge'||source.value==='mix'?280:204;
       show(panel?'menu':'app');
     }
@@ -184,10 +184,11 @@
       if(event.source!==frame.contentWindow || !event.data?.action) return;
       const {type,value,key,id}=event.data.action;
       const ack={type,id};
-      if(type==='panelHeight'){if([204,280,324].includes(value)){menuHeight=value;resize();}return;}
+      if(type==='page')return;
+      if(type==='panelHeight'){if([168,204,254,280,324,330].includes(value)){menuHeight=value;resize();}return;}
       if(type==='window'){show('app',value);return;}
       if(type==='ready'&&!panel)ack.page=nextPage;
-      const actions=['refresh','pref','erase','limit','once','delta','drain','led','idle','beforeSleep','calibration'];
+      const actions=['refresh','pref','erase','limit','once','delta','drain','idle','beforeSleep','calibration'];
       if(type!=='ready'&&!actions.includes(type))ack.error='preview';
       render(model.run(actions.includes(type)?type:'refresh',value,key),ack);
     });
@@ -198,9 +199,17 @@
       const current=ma===0?0:source.value==='battery'?Math.round(-load*1000/mv):ma+Math.round(85*Math.cos(step*.65));
       Object.assign(model.hardware,{millivolts:mv,milliamps:current,loadMilliwatts:load,
         inputMilliwatts:baseline.plugged?Math.round(load+current*mv/1000):null});
+      model.now=origin+step*1000;
+      if(baseline.plugged)model.hardware.inputMilliamps=Math.round(model.hardware.inputMilliwatts*1000/model.hardware.inputMillivolts);
       const live=Voltide.electric(model.hardware);
+      const prev=model.recent.at(-1);
+      const connected=prev && model.now-prev[0]<=2250*last.prefs.meterInterval;
+      const point=[model.now,live.watts,live.voltage,live.current,live.load,live.input,live.inputVoltage,
+                   live.inputCurrent,+live.estimatedLoad,live.temperature,connected?1:0];
+      VTSeries.append(model.recent,point);
       showStatus({...last.b,...live},last.prefs);
-      frame.contentWindow.postMessage({live},'*');
+      frame.contentWindow.postMessage({live,point},'*');
+      if(step%15===0)render(model.run('tick'));
     }
     document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>show(el.dataset.mode));
     statusItem.onclick=()=>show('app');
@@ -210,7 +219,7 @@
     language.onchange=()=>render(model.pref('language',language.value));
     window.addEventListener('resize',resize);
     new ResizeObserver(resize).observe(stage);
-    localize('auto');reset();setInterval(updateMeter,1000);
+    localize('zh');reset();setInterval(updateMeter,1000);
   </script>
 </body>
 </html>

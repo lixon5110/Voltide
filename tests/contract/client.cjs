@@ -31,7 +31,7 @@ if(variant==='exact'){
   assert.equal(run('limit',85).c.limit,85);
 }
 if(c.delta!=null)assert.equal(run('delta',5).c.delta,5);
-if(c.led)assert.equal(run('led','enabled').c.led,'enabled');
+assert.equal(c.lightManaged,false);
 if(c.sleep){
   assert.equal(run('idle',true).c.idle,true);
   assert.equal(run('beforeSleep',true).c.beforeSleep,true);

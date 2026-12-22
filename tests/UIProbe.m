@@ -19,9 +19,16 @@ static void takeFrame(NSArray *frames, VTProbeView show, NSInteger tries) {
         });
         return;
     }
+    if (frame[@"page"]) {
+        NSString *nav = [NSString stringWithFormat:@"VoltideUI.go('%@')",frame[@"page"]];
+        [web evaluateJavaScript:nav completionHandler:nil];
+    }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         [web evaluateJavaScript:frame[@"check"] completionHandler:^(id result,NSError *err) {
-            if (err || ![result boolValue]) fail(err.localizedDescription ?: @"unexpected DOM");
+            if (err || ![result boolValue]) {
+                NSLog(@"Failed frame %@ with check %@",frame[@"name"],frame[@"check"]);
+                fail(err.localizedDescription ?: @"unexpected DOM");
+            }
             [web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *error) {
                 if (error || !image) fail(error.localizedDescription ?: @"snapshot missing");
                 NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
@@ -50,7 +57,10 @@ void VTStartProbe(VTProbeView show) {
     NSString *match = @"document.querySelector('.percent').textContent.trim()==='72%' && "
                        "document.querySelector('.limitValue').textContent==='80%' && ";
     NSString *main = [match stringByAppendingString:
-        @"document.querySelectorAll('.stat').length===4 && document.querySelector('.levelMeter').offsetHeight>=32"
+        @"document.querySelectorAll('.spec').length===3 && document.querySelector('.levelMeter').offsetHeight>=20"
+         " && document.querySelectorAll('.navitem').length===11 && document.querySelectorAll('.traceCanvas').length===6"
+         " && document.querySelector('.trace-watts .lineTrace').getAttribute('d').length>100"
+         " && document.querySelector('.content').scrollHeight>document.querySelector('.content').clientHeight"
          " && document.querySelector('.flowArt.split') && document.querySelector('[data-live=voltage]').textContent==='12.14 V'"
          " && document.documentElement.dataset.theme==="];
     NSString *panel = @"document.querySelector('.menuPanel').clientWidth===402 && "
@@ -63,6 +73,10 @@ void VTStartProbe(VTProbeView show) {
           @"'light' && document.documentElement.lang==='ja' && document.querySelector('.state').textContent==='充電中'"]},
         @{@"model":models[7],@"name":@"en",@"check":[main stringByAppendingString:
           @"'light' && document.documentElement.lang==='en' && document.querySelector('.state').textContent==='Charging'"]},
+        @{@"model":models[0],@"name":@"power",@"page":@"power",@"check":
+          @"document.querySelector('.pulseView .lineTrace').getAttribute('d').length>100 && "
+           "document.querySelector('[data-result=current]').textContent==='+21.12 W' && "
+           "document.querySelector('[data-result=incoming]').textContent.endsWith('Wh')"},
         @{@"model":models[6],@"name":@"ja-menu",@"panel":@YES,@"check":[panel stringByAppendingString:
           @"innerHeight===280 && document.querySelector('.menuTop').textContent.includes('今回だけ満充電')"]},
         @{@"model":models[0],@"name":@"menu",@"panel":@YES,@"check":[panel stringByAppendingString:
@@ -74,7 +88,8 @@ void VTStartProbe(VTProbeView show) {
         @{@"model":models[4],@"name":@"mixed",@"panel":@YES,@"check":[panel stringByAppendingString:
           @"innerHeight===280 && document.querySelectorAll('.flowArt.merge .ribbon').length===2"]},
         @{@"model":models[5],@"name":@"intel",@"panel":@YES,@"check":[panel stringByAppendingString:
-          @"innerHeight===280 && !!document.querySelector('.limitChip.monitor') && !document.querySelector('#meterLimit')"]}
+          @"innerHeight===280 && !!document.querySelector('.limitChip.monitor') && !document.querySelector('#meterLimit')"]},
+        @{@"model":models[0],@"name":@"reopened",@"check":[main stringByAppendingString:@"'light'"]}
     ];
     takeFrame(frames,show,90);
 }

@@ -3,16 +3,6 @@ function connected() {return state.c && state.b.present;}
 function free() {return connected() && !state.hold && !state.drain && !state.c.calibrating && state.c.adapterOn!==false;}
 const sourceName=()=>state.service==='managed'?t('managed'):t('external');
 const modeName=m=>({legacy:t('directMode'),native:t('nativeMode'),adapter:t('adapterMode'),firmware:t('firmwareMode')}[m]||dash);
-function header() {
-  const tab=k=>`<button class="navitem" ${attr('go',k)} ${view===k?'aria-current="page"':''} title="⌘${Object.keys(pages).indexOf(k)+1}">${t(pages[k])}</button>`;
-  return `<header>
-    <nav aria-label="${t('navigation')}">${Object.keys(pages).slice(0,5).map(tab).join('')}</nav>
-    <div class="globalTools">${tool('refresh',t('refresh'),'refresh-cw')}
-      ${tool('log',t('activity'),'history')}
-      ${tool('go',t('settings'),'settings','settings',view==='settings'?'selected':'')}</div>
-    <h1 class="srOnly">${t(pages[view])}</h1>
-  </header>`;
-}
 function connectionButton() {
   const {b,c}=state;
   const kind = !b.present?t('noBattery'):c?c.systemTopUp?t('macTopUpShort'):c.pending?t('pending'):(c.limit<100?t('activeLimit'):t('serviceOnline')):t('monitor');
@@ -69,43 +59,6 @@ function limitPill(){
   if(!connected()) return `<span class="limitChip monitor">${t('monitoring')}</span>`;
   return `<button class="limitChip" ${attr('pick')} aria-haspopup="dialog" ${free()?'':'disabled'}><b>${t(panel?'quickLimit':'mainLimit')}</b><output for="meterLimit" class="limitValue">${state.c.limit}%</output>${panel?'':icon('chevron-down',13)}</button>`;
 }
-function overview(){
-  const {b,c,host}=state;
-  const name=host.device==='Mac'&&b.present?'MacBook':host.device;
-  const setup=state.service==='missing'&&b.present;
-  const [ico,caption,kind]=status();
-  const cells=[
-    [t('batteryVoltage'),liveValue('voltage')],
-    [t('batteryCurrent'),liveValue('current')],
-    [t('temperature'),val(b.temperature,' °C',1)],
-    [t('health'),val(b.health,'%')]
-  ];
-  return `<div class="dashboard">
-    <div class="statusLine">
-      <div class="percent">${b.present?b.percent+'%':dash}</div>
-      <div class="nowState"><strong class="state ${kind}">${caption}</strong>
-        <div class="summary">${summary()}</div></div>
-      <div class="actions">${actions()}</div>
-    </div>
-    <div class="batterySet">
-      ${levelMeter()}
-      <div class="meterFoot">
-        ${connected()?limitPill():`<span>${b.present?t('alerts')+' '+(state.prefs.notifications?state.prefs.reminder+'%':t('off')):t('batteryMissing')}</span>`}
-        <div class="stretch"></div>
-        ${setup?button('install',t('installService'),null,'quiet setup'):
-         c?.delta!=null&&c.limit<100?`<button class="recharge" ${attr('go','control')}>${t('rechargeBelow',c.limit-Math.max(c.delta,c.mode==='adapter'?5:0))}${icon('chevron-right',13)}</button>`:
-         button('go',t('chargeOptions'),'chevron-right','quiet reverse','control')}
-      </div>
-    </div>
-    <div class="homeDiagram">${flowBox()}</div>
-    <button class="factsLine" ${attr('go','health')} aria-label="${t('dataDetails')}">
-      ${cells.map(([name,v])=>`<span class="stat"><span>${name}</span><strong>${v}</strong></span>`).join('')}
-    </button>
-    <div class="deviceInfo">
-      <span>${html(name)}${host.chip?'  '+html(host.chip):''}</span><div class="stretch"></div>${connectionButton()}
-    </div>
-  </div>`;
-}
 function menu() {
   return `<main class="menuPanel">
     <div class="menuTop">${limitPill()}<div class="stretch"></div>${actions()}
@@ -115,7 +68,7 @@ function menu() {
         </svg></button>
     </div>
     ${levelMeter()}
-    ${flowBox(true)}
+    ${popupBody()}
   </main>`;
 }
 function targets() {
@@ -165,7 +118,7 @@ function charging() {
     (c.mode==='adapter'||gap>1?select('delta',gap,bandOptions,sails,!free()||c.limit===100):'')+
     (c.mode==='adapter'?'':toggle('sailing',sails,c.limit<100&&gap>1,!free()||c.limit===100));
   const heatLabel=t('heatProtection');
-  const extra=c.led!==null||c.sleep;
+
   return `<div class="duo controlTop">${limitCard()}
     <section class="card quick">${caption(t('shortcuts'),'zap')}
       <p>${summary()}</p><div class="actions">${actions()}</div></section></div>
@@ -176,11 +129,6 @@ function charging() {
         toggle('heat',heatLabel,p.heat,!p.heat&&!canHeat),'orange')}
       ${p.heat&&canHeat?row('gauge',t('heatThreshold'),t('heatConflict'),select('threshold',p.threshold,Array.from({length:14},(_,i)=>[i+32,(i+32)+' °C']),heatLabel)):''}
     </section>
-    ${extra?`<section class="card rows">${caption(t('adapterSleep'))}
-      ${c.led?row('lightbulb',t('magSafe'),t('magSafeHelp'),select('led',c.led,[['disabled',t('followSystem')],['enabled',t('ledSync')],['always-off',t('alwaysOff')]],'MagSafe')):''}
-      ${c.sleep?row('moon',t('beforeSleep'),t('sleepHelp'),toggle('beforeSleep',t('beforeSleep'),c.beforeSleep)):''}
-      ${c.sleep?row('monitor',t('preventIdle'),t('idleHelp'),toggle('idle',t('idleToggle'),c.idle)):''}
-    </section>`:''}
     <p class="footnote">${icon('info',15)}${t('conflictHelp')}</p>`;
 }
 function health() {
@@ -258,6 +206,7 @@ function serviceInfo() {
       button('refresh',t('retry'),'refresh-cw','outline');
   return `<section class="card rows">${caption(t('service'))}
     ${row('shield-check',connected()?t('controlConnected'):t('monitorMode'),message,right)}
+    ${c?.lightManaged?`<p class="note">${t('lightWarning')}</p>`:''}
     ${row('battery',t('macBatterySettings'),t('macBatteryHint'),tool('batterySettings',t('openBatterySettings'),'external-link'))}
   </section>`;
 }
@@ -268,6 +217,7 @@ function alertSettings() {
       t('monitorAlerts'),toggle('notifications',alerts,p.notifications))}
     ${p.notifications&&!connected()?row('bell-ring',reminder,t('reminderHint'),
       select('reminder',p.reminder,Array.from({length:10},(_,i)=>[i*5+50,(i*5+50)+'%']),reminder)):''}
+    ${p.notifications?row('',t('drawAlert'),t('drawHint'),select('drawAlert',p.drawAlert,[0,10,15,20,25,30,40,50,60,80,100].map(v=>[v,v?v+' W':t('disabled')]),t('drawAlert'))):''}
     ${p.notifications?row('battery-low',t('lowBattery'),'',select('low',p.low,[10,15,20,25,30,35,40].map(v=>[v,v+'%']),t('lowBattery'))):''}
   </section>`;
 }
@@ -275,11 +225,13 @@ function settings() {
   const {host,prefs:p}=state;
   const lang=t('language'), launch=t('launchAtLogin');
   const hist=t('saveHistory');
-  return meterPreferences()+serviceInfo()+`<section class="card rows">${caption(t('general'))}
+  return `<section class="card rows">${caption(t('general'))}
     ${row('sun',t('appearance'),'',seg('appearance',p.appearance,[['auto',t('auto')],['light',t('light')],['dark',t('dark')]],t('appearance')))}
     ${row('panels-top-left',lang,'',select('language',p.language,[['auto',t('followSystem')],['zh','简体中文'],['en','English'],['ja','日本語']],lang))}
+    ${motionRow()}
+    ${row('',t('showApps'),t('appsInfo'),toggle('showApps',t('showApps'),p.showApps))}
     ${row('rocket',launch,host.loginPending?t('loginApproval'):'',toggle('login',launch,host.login))}
-  </section>${alertSettings()}<section class="card rows">${caption(t('localData'))}
+  </section>${alertSettings()}${serviceInfo()}<section class="card rows">${caption(t('localData'))}
     ${row('database',hist,t('historyHint'),toggle('record',hist,p.record))}
     ${row('trash-2',t('manageData'),t('dataHint'),button('export',t('exportCSV'),'download','outline',null,!state.history.length)+button('erase',t('clear'),null,'danger quiet'))}
   </section><div class="about"><span>Voltide ${html(host.version)} · ${html(host.os)}</span><div class="stretch"></div>${button('repo','GitHub','external-link','quiet')}${button('quit',t('quit'),'power','quiet')}</div>`;
@@ -289,15 +241,15 @@ function meterPreferences() {
   const {prefs:p}=state, style=t('show');
   const numeric=!['both','icon','percent'].includes(p.statusStyle);
   const modes=[
-    ['live',t('meterLive')],
     ['battery',t('meterBattery')],
+    ['live',t('meterLive')],
     ['adapter',t('meterAdapter')],
     ['voltage',t('batteryVoltage')],['load',t('meterSystem')],
     ['power',t('meterPower')],['inputVoltage',t('adapterVoltage')],
     ['input',t('meterInput')],
     ['both',t('iconLevel')],['icon',t('iconOnly')],['percent',t('levelOnly')]];
   const speed=t('interval'),level=t('includeLevel');
-  return `<section class="rows meterPrefs">${caption(t('menuBar'),null,`<span class="statusSample">${toolbarValue()}</span>`)}
+  return `<section class="card rows meterPrefs">${caption(t('menuBar'),null,`<span class="statusSample">${toolbarValue()}</span>`)}
     ${row('',style,'',select('statusStyle',p.statusStyle,modes,style))}
     ${numeric?row('',level,'',toggle('showLevel',level,p.showLevel)):''}
     ${row('',speed,t('meterNote'),
