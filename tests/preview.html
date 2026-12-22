@@ -10,7 +10,7 @@
     *{box-sizing:border-box}
     :root{color-scheme:light;--ink:#23252a;--muted:#60626c;--button:#fff;--edge:#d8d9de;--base:#eceef2;--back:#e1e4ed;--sub:#e0e2e7;--tool:#f9f9fb}
     :root.dark{color-scheme:dark;--ink:#f5f6fb;--muted:#bcc0c9;--button:#52535a;--edge:#383940;--base:#16171b;--back:#2a2c32;--sub:#38393e;--tool:#212226}
-    body{margin:0;min-height:100vh;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;background:var(--base);color:var(--ink);font:13px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
+    body{margin:0;min-height:100vh;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;background:var(--base);color:var(--ink);font:13px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
     button,select{font:inherit;border:0;background:transparent;color:inherit;white-space:nowrap;padding:0 11px;cursor:pointer;height:29px;border-radius:7px;font-weight:500}
     select,#language{max-width:155px;appearance:none;-webkit-appearance:none;line-height:1.3;padding:0 25px 0 9px;background-color:var(--button);box-shadow:0 0 0 .5px var(--edge)}
     select,select:hover,#language{background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:right 13px center,right 9px center;background-size:4px 4px;background-repeat:no-repeat}
@@ -25,10 +25,10 @@
     .tabs{background:var(--sub);padding:2px;border-radius:8px}
     .tabs button{height:26px;padding:0 14px}
     button[aria-pressed=true]{background:var(--button);box-shadow:0 0 0 .5px #0002,0 1px 3px #0001}
-    .chooser{gap:4px}
+    .chooser,.sources{display:flex;align-items:center;gap:4px}
     option{color:CanvasText;background:Canvas}
-    main{position:relative;display:flex;align-items:center;justify-content:center;margin:8px 14px;min-height:0}
-    #box{position:relative}
+    main{position:relative;display:flex;align-items:center;justify-content:center;margin:8px 14px;min-height:0;min-width:0}
+    #box{position:relative;flex:none}
     #display{overflow:hidden;transform-origin:top left;border-radius:14px;background:var(--back);box-shadow:0 0 0 .65px #7576836b,inset 0 1px 1px #fff8,0 7px 24px -8px #1019334c,0 16px 60px -12px #1c223325}
     iframe{display:block;border:0}
     #scene{transform-origin:top left;position:absolute;top:0;left:0}
@@ -54,6 +54,15 @@
     @media(max-width:1030px){header{padding:11px 15px;gap:9px}header nav{justify-content:center;gap:7px}header button{font-size:12px;padding-inline:8px}header select{font-size:12px}}
     @media(max-width:940px){header{flex-direction:column;padding:11px}nav{gap:8px;flex-wrap:wrap;justify-content:center}nav button{font-size:12px;padding-inline:8px}}
     @media(max-width:525px){header{gap:7px}.brand{font-size:16px}.brand img{width:23px}main{margin-inline:9px}nav{max-width:390px}.tabs{order:2}.chooser{order:1;width:100%;justify-content:center}.chooser select{max-width:calc(50% - 5px)}nav{max-width:100%}footer{font-size:11px;line-height:1.5}footer label{margin:0 0 4px}footer span{display:block}}
+    @media(max-width:525px){
+      header nav{display:grid;grid-template-columns:1fr auto auto;gap:6px 4px;width:100%;max-width:380px}
+      header .chooser{display:contents}
+      header .sources{grid-column:1/-1;display:flex;gap:5px;width:100%}
+      .sources select{flex:1;max-width:none;width:0}
+      .chooser button,.tabs button{font-size:12px;padding-inline:7px}
+      .tabs{grid-column:1;grid-row:2;justify-self:start}
+    }
+    @media(max-width:370px){.brand #demoTitle{display:none}header,header nav{gap:5px}.tabs button,.chooser button{padding-inline:5px}}
     @media(max-height:535px){header{flex-direction:row;justify-content:center;padding:5px}header .brand,footer label{display:none}footer{margin:0 8px 4px}main{margin-block:3px}}
   </style>
 </head>
@@ -64,8 +73,8 @@
     <nav aria-label="预览选项">
       <div class="tabs"><button data-mode="menu" aria-pressed="true">菜单栏</button><button data-mode="app" aria-pressed="false">主窗口</button></div>
       <div class="chooser">
-        <select id="source" aria-label="供电状态"><option value="charge">边用边充</option><option value="hold">适配器供电</option><option value="battery">电池供电</option><option value="mix">混合供电</option></select>
-        <select id="device" aria-label="设备状态"><option value="managed">ARM 已限充</option><option value="missing">ARM 首次启动</option><option value="intel">Intel Mac</option><option value="native">系统限充</option></select>
+        <div class="sources"><select id="source" aria-label="供电状态"><option value="charge">边用边充</option><option value="hold">适配器供电</option><option value="battery">电池供电</option><option value="mix">混合供电</option></select>
+        <select id="device" aria-label="设备状态"><option value="managed">ARM 已限充</option><option value="missing">ARM 首次启动</option><option value="intel">Intel Mac</option><option value="native">系统限充</option></select></div>
         <button id="theme">深色</button><button id="reset">重置</button>
       </div>
     </nav>
@@ -200,6 +209,7 @@
     device.onchange=reset;source.onchange=reset;
     language.onchange=()=>render(model.pref('language',language.value));
     window.addEventListener('resize',resize);
+    new ResizeObserver(resize).observe(stage);
     localize('auto');reset();setInterval(updateMeter,1000);
   </script>
 </body>

@@ -53,6 +53,8 @@ mkdirSync('build/shots',{recursive:true});
     await click('[data-act=install]');
     assert.match(await find('#toast').textContent(),/预览/);
     await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>document.querySelector('#scene').getBoundingClientRect().right<=innerWidth);
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth),390);
     await page.reload();
     await find('.menuPanel').waitFor();
     await page.screenshot({path:'build/shots/preview-mobile.png'});
@@ -66,6 +68,11 @@ mkdirSync('build/shots',{recursive:true});
     }
     await page.selectOption('#source','mix');await find('.flowArt.merge').waitFor();
     assert.equal(await find('html').getAttribute('lang'),'ja');
+    for(const width of [1080,375,320,900]) {
+      await page.setViewportSize({width,height:800});
+      await page.waitForFunction(()=>document.querySelector('#scene').getBoundingClientRect().right<=innerWidth);
+      assert.equal(await page.evaluate(()=>document.body.scrollWidth),width);
+    }
     assert.deepEqual(errors,[]);
     console.log('Offline preview passed · sandbox, state sharing, device modes and mobile menu.');
   } finally {await browser.close();}
