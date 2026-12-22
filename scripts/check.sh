@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+node --test tests/engine.test.js
+python3 tests/transport.py
+sh -n Service/install.sh
+sh -n Service/uninstall.sh
+python3 scripts/embed.py
+if [[ $(uname -s) == Darwin ]]; then
+    xcrun clang -mmacosx-version-min=13.0 -fobjc-arc -fblocks -O1 -Wall -Wextra -Wno-unused-parameter \
+        -INative -Ibuild tests/native.m Native/{Runtime.m,Power.m,LocalHTTP.c} \
+        -framework Foundation -framework IOKit -framework JavaScriptCore -lcurl -o build/native-test
+    ./build/native-test
+fi

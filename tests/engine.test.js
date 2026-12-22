@@ -1,0 +1,169 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {battery,restore,validPref} = require('../Core/engine.js');
+const fixture = require('./fixture.js');
+const rule = {id:1, days:62, minute:16*60+45, limit:85, enabled:true};
+
+test('computes watts, temperature, cycle count and capacity independently of the charge level',()=>{
+  const f=fixture(), b=battery(f.hardware);
+  assert.equal(b.watts,21.1); assert.equal(b.temperature,30.7); assert.equal(b.health,96);
+  assert.equal(b.cycles,126); assert.equal(b.input,37.8);
+  f.hardware.milliamps=-1130; assert.equal(battery(f.hardware).watts,-13.7);
+});
+test('missing and out-of-range measurements never appear as zero, or fake 100% health',()=>{
+  const b=battery({present:true,temp:92200,cycles:-1,current:70,max:100,design:6450});
+  assert.equal(b.percent,70); assert.equal(b.temperature,null); assert.equal(b.cycles,null);
+  assert.equal(b.health,null); assert.equal(b.watts,null);
+  assert.equal(battery({present:true}).present,false);
+  assert.equal(battery({present:true,current:2000,max:5000}).percent,40);
+});
+test('reports a verified limit and sailing band without resetting on every poll',()=>{
+  const f=fixture();
+  assert.equal(f.run('limit',75).c.limit,75);
+  assert.equal(f.run('delta',7).c.delta,7);
+  f.run();f.run();
+  assert.deepEqual(f.writes,[['PUT','/limit',75],['PUT','/lower-limit-delta',7]]);
+});
+test('invalid limits, actions and arbitrary strings are rejected',()=>{
+  const f=fixture();
+  for(const v of ['80','$(foo)',-1,null,101,30.2,[],{}]) assert.ok(f.run('limit',v).error);
+  assert.ok(f.run('arbitrary').error);assert.ok(f.run('delta',0).error);
+  assert.ok(f.run('idle','false').error);assert.ok(f.run('led','bogus').error);
+  assert.equal(f.writes.length,0);
+});
+test('unsupported controls stay locked when service, battery or telemetry is missing',()=>{
+  for (const status of ['missing','offline','intel','denied']){
+    const f=fixture();f.service=status;
+    assert.equal(f.run('limit',65).error,'noControl');assert.equal(f.writes.length,0);
+  }
+  const f=fixture();f.hardware.present=false;assert.equal(f.run('limit',80).error,'noControl');
+  f.version='v0.7.5';assert.equal(f.run().connection,'version');
+  f.version='v0.10.0';f.problem='/telemetry?power=0';assert.equal(f.run().connection,'connection');
+  assert.equal(f.writes.length,0);
+});
+test('checks discrete limits, calibration support, adapter availability and native lower bound',()=>{
+  const f=fixture();Object.assign(f.caps,{chargeControlMode:'native',supportedLimits:[80,85,90,95],adapterControl:false,calibration:false,sleepHooks:false,magSafeLED:false});
+  assert.equal(f.run('limit',75).error,'unsupported');
+  for (const [a,v] of [['calibration','start'],['delta',5],['once','limit'],['drain',40],['idle',true],['led','enabled']]) assert.ok(f.run(a,v).error);
+  assert.equal(f.writes.length,0);
+  assert.equal(f.run('limit',100).c.limit,100);
+  assert.equal(f.run('limit',85).c.limit,85);
+  assert.equal(f.run('once','full').c.once,100);
+});
+test('read-back catches failed, silent or rejected writes',()=>{
+  const f=fixture();f.ignoreWrite=true;
+  assert.equal(f.run('limit',90).error,'unconfirmed');
+  f.problem='/limit';
+  const state=f.run('limit',90);assert.equal(state.error,'rejected');assert.equal(state.c.limit,80);
+});
+test('one-time charging retains the previous limit and excludes discharging',()=>{
+  const f=fixture();
+  assert.equal(f.run('once','full').c.once,100);
+  assert.ok(f.run('drain',65).error);
+  assert.equal(f.run('once','cancel').c.limit,80);
+  assert.equal(f.run('once','limit').c.once,80);
+  assert.equal(f.run('limit',90).c.once,0);
+});
+test('forced discharge always uses a daemon deadline and restores at the user target',()=>{
+  const f=fixture();
+  assert.equal(f.run('drain',60).drain.target,60);
+  assert.deepEqual(f.writes[0],['PUT','/adapter/disable','30m']);
+  f.hardware.plugged=false;f.hardware.percent=68;f.now+=60000;
+  assert.equal(f.run().drain.target,60);
+  f.hardware.percent=60;assert.equal(f.run().drain,null);
+  assert.deepEqual(f.writes[1],['PUT','/adapter',true]);
+});
+test('stops a managed discharge on quit, sleep, heat, timeout or a closed lid',()=>{
+  for(const condition of ['quit','sleep','heat','timeout','lid']){
+    const f=fixture();f.run('drain',55);f.restart();
+    if(condition==='heat') f.hardware.temp=4100;
+    if(condition==='timeout') f.now+=31*60000;
+    if(condition==='lid') f.hardware.lidClosed=true;
+    const s=f.run(['quit','sleep'].includes(condition)?condition:'tick');
+    assert.equal(s.drain,null);assert.equal(f.adapter,true);
+  }
+});
+test('refuses clamshell, unsafe sleep setting, hot, unplugged, and deep discharge',()=>{
+  const f=fixture();
+  for(const v of [19,72,100]) assert.ok(f.run('drain',v).error);
+  f.config.preventSleepOnAdapterDisable=true;assert.ok(f.run('drain',30).error);
+  f.config.preventSleepOnAdapterDisable=false;
+  for(const props of [{lidClosed:true},{lidClosed:false,temp:4100},{temp:3100,plugged:false}]){
+    Object.assign(f.hardware,props);assert.ok(f.run('drain',30).error);
+  }
+  assert.equal(f.writes.length,0);
+});
+test('thermal hysteresis restores across a restart and never cuts power',()=>{
+  const f=fixture();f.pref('heat',true);f.hardware.temp=3700;
+  const h=f.run();assert.deepEqual(h.hold,{service:'managed',prior:80,cap:72});
+  assert.equal(h.c.limit,72);f.restart(); f.hardware.temp=3500;
+  assert.equal(f.run().c.limit,72); f.hardware.temp=3400;
+  assert.equal(f.run().c.limit,80);
+  assert.deepEqual(f.writes,[['PUT','/limit',72],['PUT','/limit',80]]);
+});
+test('thermal guard avoids calibration and unsupported control modes',()=>{
+  const f=fixture();f.caps.chargeControlMode='firmware';assert.ok(f.pref('heat',true).error);
+  f.caps.chargeControlMode='legacy';f.pref('heat',true);f.run('calibration','start');f.hardware.temp=4000;
+  assert.equal(f.run().c.limit,80);assert.equal(f.run('limit',90).error,'busy');
+  assert.equal(f.writes.length,1);
+});
+test('manual changes made by another controller are preserved on recovery',()=>{
+  const f=fixture();f.pref('heat',true);f.hardware.temp=3900;f.run();f.config.limit=75;
+  f.hardware.temp=3000;f.restart();assert.equal(f.run().c.limit,75);
+  assert.equal(f.run().hold,null);assert.equal(f.writes.length,1);
+});
+test('cooling is released on sensor loss, user preference change or quit',()=>{
+  for (const reason of ['missing','pref','quit']){
+    const f=fixture();f.hardware.temp=3800;f.pref('heat',true);
+    if(reason==='missing') delete f.hardware.temp;
+    const s=reason==='pref'?f.pref('heat',false):f.run(reason==='quit'?'quit':'tick');
+    assert.equal(s.c.limit,80);assert.equal(s.hold,null);
+  }
+});
+test('failed recovery journal prevents starting a hardware override',()=>{
+  for(const type of ['heat','drain']){
+    const f=fixture();f.badDisk=true;
+    let s;
+    if(type==='heat'){f.hardware.temp=3800;s=f.pref('heat',true);}else s=f.run('drain',40);
+    assert.equal(s.error,'storage');assert.equal(f.writes.length,0);
+  }
+});
+test('weekly schedules are deduplicated on wake and relaunch',()=>{
+  const f=fixture();f.pref('schedules',[rule]); f.run();f.restart();f.run('wake');f.now+=60000;f.run();
+  assert.equal(f.writes.length,1);assert.equal(f.config.limit,85);
+  f.now+=86400000;f.run();assert.equal(f.writes.length,2);
+});
+test('late wake, disabled day, unplugged full charge and ongoing tasks are skipped',()=>{
+  for(const reason of ['late','day','unplug','busy']){
+    const f=fixture(); f.pref('schedules',[{...rule,limit:'full'}]);
+    if(reason==='late')f.now+=5*60000;
+    if(reason==='day')f.now+=5*86400000;
+    if(reason==='unplug')f.hardware.plugged=false;
+    if(reason==='busy')f.config.chargeOnceTarget=80;
+    f.run('wake');assert.equal(f.writes.length,0);
+  }
+});
+test('settings are typed, bounded, and restored without an elevated command channel',()=>{
+  for (const [key,v] of [['heat','1'],['language','de'],['threshold',120],['__proto__',{}],['schedules',[rule,rule]],['schedules',[{...rule,days:0}]]]) assert.equal(validPref(key,v),false);
+  assert.equal(restore({prefs:{low:500}}).prefs.low,20);
+  assert.equal(restore({hold:{prior:300}}).hold,null);
+});
+test('calibration pause/resume/cancel follows reported availability',()=>{
+  const f=fixture();assert.equal(f.run('calibration','start').c.calibrating,true);
+  assert.equal(f.run('calibration','pause').c.calibration.paused,true);
+  assert.equal(f.run('calibration','resume').c.calibration.paused,false);
+  assert.equal(f.run('calibration','cancel').c.calibrating,false);
+});
+test('alerts fire once per threshold crossing and are backed by a bounded event log',()=>{
+  const f=fixture();f.run();f.hardware.plugged=false;f.hardware.percent=15;
+  assert.equal(f.run().events[0].code,'low');assert.equal(f.run().events.length,0);
+  for(let i=0;i<70;i++){f.hardware.plugged=!f.hardware.plugged;f.run();}
+  assert.equal(f.run().log.length,60);
+});
+test('samples at five-minute intervals and expires data after seven days',()=>{
+  const f=fixture();f.run();f.now+=299000;assert.equal(f.run().history.length,1);
+  f.now+=1000;assert.equal(f.run().history.length,2);
+  f.now+=8*86400000;assert.equal(f.run().history.length,1);
+  f.pref('record',false);f.run('erase');f.now+=600000;assert.equal(f.run().history.length,0);
+});

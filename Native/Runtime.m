@@ -1,0 +1,79 @@
+#import "Runtime.h"
+#import "Power.h"
+#import "ServiceScripts.h"
+#import <JavaScriptCore/JavaScriptCore.h>
+
+@interface VTRuntime ()
+@property (strong) JSContext *context;
+@property (copy) NSString *service;
+@end
+
+@implementation VTRuntime
+
+- (instancetype)init {
+    self = [super init];
+    if (!self) return nil;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *directory = [[fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask]
+                         .firstObject URLByAppendingPathComponent:@"Voltide" isDirectory:YES];
+    [fm createDirectoryAtURL:directory withIntermediateDirectories:YES
+                  attributes:@{NSFilePosixPermissions:@0700} error:nil];
+    NSURL *file = [directory URLByAppendingPathComponent:@"state.json"];
+    NSString *saved = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
+    JSContext *ctx = [[JSContext alloc] init];
+    self.context = ctx;
+    ctx.exceptionHandler = ^(JSContext *context, JSValue *exception) {
+        NSLog(@"Voltide engine error at line %@: %@",exception[@"line"],exception[@"message"]);
+        context.exception = exception;
+    };
+    __weak VTRuntime *weakSelf = self;
+    ctx[@"transport"] = ^NSString *(NSString *method, NSString *path, NSString *body) {
+        return VTExchange(weakSelf.service, method, path, body);
+    };
+    ctx[@"saveState"] = ^BOOL(NSString *text) {
+        return [text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    };
+    ctx[@"initialState"] = VTParse(saved) ? saved : @"null";
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"engine" withExtension:@"js"];
+    NSString *code = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil] : nil;
+    if (!code.length) return nil;
+    [ctx evaluateScript:code withSourceURL:url];
+    JSValue *setup = [ctx evaluateScript:
+        @"const step = Voltide.create(JSON.parse(initialState),"
+          "(method,path,body) => JSON.parse(transport(method,path,body == null ? '' : JSON.stringify(body))),"
+          "m => !!saveState(JSON.stringify(m)));"
+          "globalThis.runStep = raw => JSON.stringify(step(JSON.parse(raw)));"
+          "true;"];
+    if (!setup.toBool) return nil;
+    return self;
+}
+
+- (NSDictionary *)step:(NSDictionary *)action host:(NSDictionary *)host {
+    self.service = VTService();
+    NSDictionary *input = @{@"action":action, @"host":host,
+        @"now":@((long long)(NSDate.date.timeIntervalSince1970 * 1000.0)),
+        @"hardware":VTReadPower(), @"service":self.service};
+    JSValue *result = [self.context[@"runStep"] callWithArguments:@[VTJSON(input)]];
+    id state = VTParse(result.toString);
+    return [state isKindOfClass:NSDictionary.class] ? state : nil;
+}
+
+- (BOOL)changeInstallation:(BOOL)install {
+    // The only privileged actions are fixed scripts compiled into the binary.
+    // The web view cannot supply script text, a path, an argument, or a URL.
+    NSString *program = [NSString stringWithUTF8String:install ? VT_install : VT_uninstall];
+    NSString *script = @"on run argv\n"
+        "set job to item 1 of argv\n"
+        "do shell script (\"/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root /bin/sh -c \" & quoted form of job) with administrator privileges\n"
+        "end run";
+    NSTask *job = [[NSTask alloc] init];
+    job.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
+    job.arguments = @[@"-e", script, program];
+    job.standardInput = NSFileHandle.fileHandleWithNullDevice;
+    job.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    job.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if (![job launchAndReturnError:nil]) return NO;
+    [job waitUntilExit];
+    return job.terminationStatus == 0;
+}
+@end
