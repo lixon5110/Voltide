@@ -2,7 +2,9 @@ name: macOS
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
   workflow_dispatch:
 
@@ -15,9 +17,9 @@ concurrency:
 
 jobs:
   test:
-    name: Logic and local service
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+    name: WebKit interactions, accessibility and offline preview
+    runs-on: macos-15-intel
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,15 +27,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Install libcurl headers
-        run: sudo apt-get update && sudo apt-get install -y --no-remove libcurl4-openssl-dev
-      - name: Test charging policies and Unix transport
-        run: bash scripts/check.sh
-      - name: Check WebKit interactions and accessibility
+      - name: Install WebKit and accessibility tools
         run: |
-          npm ci --ignore-scripts
-          npx playwright install --with-deps webkit
-          npm run test:ui
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install webkit
+      - name: Check WebKit interactions and accessibility
+        run: npm run test:ui
+      - name: Test the standalone offline preview
+        run: node tests/preview.cjs
 
   mac:
     name: Build and render on ${{ matrix.runner }}
@@ -64,11 +65,22 @@ jobs:
           path: build/native-*.png
           if-no-files-found: error
       - name: Package and verify disk image
-        if: matrix.runner == 'macos-26'
-        run: bash scripts/package.sh
+        run: |
+          node scripts/preview.mjs
+          bash scripts/package.sh
       - uses: actions/upload-artifact@v7
-        if: matrix.runner == 'macos-26'
         with:
-          name: Voltide-universal
+          name: Voltide-universal-${{ matrix.runner }}
           path: dist/
           if-no-files-found: error
+      - name: Check out the pinned batt protocol test fixture
+        if: matrix.runner == 'macos-15-intel'
+        uses: actions/checkout@v7
+        with:
+          repository: charlie0129/batt
+          ref: f92b26475274a0261eab536737a51177041aaf50
+          path: build/batt-fixture
+          persist-credentials: false
+      - name: Exercise upstream handlers on five simulated firmware profiles
+        if: matrix.runner == 'macos-15-intel'
+        run: bash scripts/contract.sh build/batt-fixture

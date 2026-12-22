@@ -35,4 +35,5 @@ hdiutil detach "$mounted"
 trap - EXIT
 cd dist
 shasum -a 256 "$base.zip" "$base.dmg" > SHA256SUMS.txt
+if [[ -f Voltide-preview.html ]]; then shasum -a 256 Voltide-preview.html >> SHA256SUMS.txt; fi
 shasum -a 256 -c SHA256SUMS.txt

@@ -1,20 +1,7 @@
 // Offline preview only. No part of this adapter is packaged in Voltide.app.
 (() => {
   const q=new URLSearchParams(location.search);
-  const f=voltideFixture();
-  const now=new Date(2026,3,6,18,0).getTime();
-  f.now=now;
-  f.host.preview=true;
-  if(q.has('en')) f.host.zh=false;
-  const history=q.has('empty')?[]:voltideHistory(now);
-  f.store={history,prefs:{appearance:q.has('dark')?'dark':'light',heat:true},owner:'managed',
-    log:[{time:now-33*60000,code:'connected'},{time:now-4*3600000,code:'reached',value:80}]};
-  if(q.has('missing'))f.service='missing';
-  if(q.has('intel')){f.service='intel';f.host.silicon=false;f.host.chip='Intel Core i7';}
-  if(q.has('desktop')){f.service='missing';f.hardware={present:false};f.host.device='Mac';}
-  if(q.has('firmware')) Object.assign(f.caps,{chargeControlMode:'firmware',sleepHooks:false});
-  if(q.has('native'))Object.assign(f.caps,{chargeControlMode:'native',supportedLimits:[80,85,90,95,100],sleepHooks:false,calibration:false,adapterControl:false});
-  f.restart();
+  const f=voltidePreview(q);
   function postMessage({type,value,key,id}){
     let ack={type,id};let snapshot;
     switch(type) {

@@ -13,7 +13,7 @@ function landscape(night) {
   const radial = (id,stops) => grad(id,stops,'', 'radialGradient');
   const line = points => 'M'+points.map(row=>row.map(fix).join(' ')).join(' ');
   const sky = t('#93dbef','#142947'), sea = t('#6bdbda','#19506a'), far=t('#7ecbcf','#376282');
-  let s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 290" preserveAspectRatio="none"><defs>';
+  let s = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="290" viewBox="0 0 1000 290"><defs>';
   s += grad('sky',[[0,sky],[.67,t('#cff4ed','#2c5475')],[1,t('#fff5d6','#77949d')]])
     +grad('ocean',[[0,t('#99e0df','#367897')],[.35,sea],[1,t('#27b5bc','#07283d')]])
     +grad('veil',[[0,t('#e0f8f4','#163338')],[.29,t('#def7f3','#15323b'),1],[.39,t('#daf7f3','#173140'),.8],[.52,t('#d9f6f2','#183045'),.15],[.65,sky,0]],'x2="1" y2="0"')

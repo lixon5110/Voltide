@@ -61,6 +61,7 @@ function receive(s,ack={}) {
   if(ack.error||s?.error) toast(why(ack.error||s.error),true);
   else if(ack.note) toast(t(ack.note[0],ack.note[1]));
   else if(ack.type==='refresh') toast(t('已更新电池数据','Battery updated'));
+  else if(ack.type==='limit'&&s.c?.pending) toast(t('已保存，等待 macOS 生效','Saved, waiting for macOS'));
   else if(ack.type==='limit'&&s.c) toast(t('上限已设为 ','Charge limit set to ')+s.c.limit+'%');
   else if(ack.type==='once') toast(s.c?.once?t('本次将充至 ','Charging once to ')+s.c.once+'%':t('已取消临时充电','One-time charge cancelled'));
   else if(ack.type==='erase') toast(t('本地记录已清除','Local records cleared'));

@@ -20,7 +20,7 @@ function sidebar() {
 }
 function header() {
   const {b,c,host}=state;
-  const kind = !b.present?t('没有电池','No battery'):c?(c.limit<100?t('充电管理已开启','Limit active'):t('服务已连接','Connected')):t('仅监测','Monitor only');
+  const kind = !b.present?t('没有电池','No battery'):c?c.systemTopUp?t('系统临时满充','macOS top-up'):c.pending?t('等待系统生效','Limit pending'):(c.limit<100?t('充电管理已开启','Limit active'):t('服务已连接','Connected')):t('仅监测','Monitor only');
   const badge=`<button class="connection ${connected()?'ready':''}" ${attr('go','settings')} title="${html(connected()?c.version+' · '+modeName(c.mode):why(state.connection))}"><i></i>${kind}</button>`;
   return `<header><h1>${t(...pages[view].slice(1))}</h1><div class="stretch"></div>
     ${host.preview?`<span class="demo">${t('预览','Preview')}</span>`:''}
@@ -36,7 +36,8 @@ function actions() {
   if(!c) return button(panel?'window':'alerts',t('设置电量提醒','Battery alerts'),'bell-ring','primary','settings');
   if(c.calibrating) return button(panel?'window':'go',t('查看校准进度','View calibration'),'scan-heart','primary','calibrate');
   if(hold) return button(panel?'window':'go',t('查看温控','Heat protection'),'thermometer','primary','control');
-  if(drain||c.adapterOn===false) return button('stopDrain',t('恢复供电','Restore power'),'plug-zap','primary');
+  if(drain||c.adapterOn===false||c.adapterUntil) return button('stopDrain',t('恢复供电','Restore power'),'plug-zap','primary');
+  if(c.systemTopUp && !c.once) return button('batterySettings',t('系统电池设置','Battery settings'),'external-link','primary');
   if(c.once) return button('once',t('取消临时充电','Cancel charge'),'x','glass','cancel');
   const startable = b.plugged && !b.full && b.percent<100 && !c.disabledUntil;
   const topUp=button('once',t('充满一次','Top up'),'zap','primary','full',!startable||c.limit===100);
@@ -61,7 +62,9 @@ function targets() {
 function slider() {
   const c=state.c, values=targets(), v=c.limit;
   const idx=Math.max(0,values.indexOf(v)), inactive=!free()||values.length<2;
-  const choices=c.limits.length?values:[60,70,80,90,100].filter(n=>values.includes(n));
+  const common=[60,70,80,90,100].filter(n=>values.includes(n));
+  const choices=values.length<=5?values:common.length>=4?common:
+    Array.from({length:5},(_,i)=>values[Math.round((values.length-1)*i/4)]);
   return `<div class="sliderWrap">
     <input id="limit" type="range" min="0" max="${Math.max(1,values.length-1)}" step="1" value="${idx}" aria-label="${t('充电上限','Charge limit')}" aria-valuetext="${v}%" style="--fill:${idx*100/Math.max(values.length-1,1)}%" ${inactive?'disabled':''}>
     <div class="presets">${choices.map(n=>`<button ${attr('limit',n)} aria-pressed="${n===v}" ${inactive?'disabled':''}>${n}%</button>`).join('')}</div></div>`;
@@ -197,7 +200,7 @@ function calibration() {
   if(c.calibrating) controls=button('cal',cal.paused?t('继续','Resume'):t('暂停','Pause'),cal.paused?'play':'pause','primary',cal.paused?'resume':'pause',!cal.canPause&&!cal.paused)+
       button('cal',t('取消校准','Cancel'),'x','outline','cancel',!cal.canCancel);
   else controls=button('cal',t('开始校准','Start calibration'),'play','primary','start',
-    !cal||!free()||!b.plugged||b.lidClosed||!!c.once||c.unsafeSleep);
+    !cal||!free()||!b.plugged||b.lidClosed||!!c.once||c.systemTopUp||!!c.adapterUntil||!!c.disabledUntil||c.unsafeSleep);
   const label=!cal?t('此机型不支持校准','Calibration unavailable'):cal.paused?t('校准已暂停','Paused'):phaseName(cal.phase);
   return `<section class="card calibration">
     <div class="calIntro"><div class="healthRing" style="--health:${b.percent}%"><div><b>${b.percent}%</b><span>${t('当前电量','Now')}</span></div></div>

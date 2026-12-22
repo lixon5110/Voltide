@@ -6,7 +6,7 @@
 
 static bool allowed(const char *method, const char *path, const char *payload) {
     static const char *const reads[] = {
-        "/version", "/config", "/compatibility", "/telemetry?power=0", "/adapter", NULL
+        "/version", "/config", "/compatibility", "/telemetry?power=0", "/adapter", "/battery-info", NULL
     };
     static const char *const actions[] = {
         "/charge-once/full", "/charge-once/limit", "/charge-once/cancel",

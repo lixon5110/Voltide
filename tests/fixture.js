@@ -4,7 +4,7 @@
   function fixture() {
     const f = {
       now: new Date(2026,3,6,16,45).getTime(),
-      service: 'managed', version: 'v0.10.0',
+      service: 'managed', version: 'v0.10.0', osState:{},
       hardware: {
         present:true, percent:72, plugged:true, charging:true, temp:3070, cycles:126, millivolts:12140,
         milliamps:1740, rawMax:5824, design:6068, rawCurrent:4193, adapter:70, inputMilliwatts:37800
@@ -19,7 +19,7 @@
       const cfg=f.config, cal=f.calibration;
       if(f.problem===path) return {ok:false,error:method==='GET'?'connection':'rejected'};
       if(method==='GET'){
-        const table={'/version':f.version,'/config':cfg,'/adapter':f.adapter,'/compatibility':f.caps,'/telemetry?power=0':{calibration:cal}};
+        const table={'/version':f.version,'/battery-info':f.osState,'/config':cfg,'/adapter':f.adapter,'/compatibility':f.caps,'/telemetry?power=0':{calibration:cal}};
         if(!(path in table)) throw new Error(path);
         return {ok:true,data:table[path]};
       }
@@ -77,6 +77,28 @@
       history.push([now-ms,...row]);
     }
     return history;
+  };
+  root.voltidePreview=q=>{
+    const f=voltideFixture();
+    const now=new Date(2026,3,6,18,0).getTime();
+    f.now=now;
+    f.host.preview=true;
+    if(q.has('en')) f.host.zh=false;
+    const history=q.has('empty')?[]:voltideHistory(now);
+    f.store={history,prefs:{appearance:q.has('dark')?'dark':'light',heat:true},owner:'managed',
+      log:[{time:now-33*60000,code:'connected'},{time:now-4*3600000,code:'reached',value:80}]};
+    if(q.has('missing'))f.service='missing';
+    if(q.has('intel')){f.service='intel';f.host.silicon=false;f.host.chip='Intel Core i7';}
+    if(q.has('desktop')){f.service='missing';f.hardware={present:false};f.host.device='Mac';}
+    if(q.has('firmware')) Object.assign(f.caps,{chargeControlMode:'firmware',sleepHooks:false});
+    if(q.has('native'))Object.assign(f.caps,{chargeControlMode:'native',supportedLimits:[80,85,90,95,100],sleepHooks:false,calibration:false,adapterControl:false});
+    if(q.has('exact')){
+      Object.assign(f.caps,{chargeControlMode:'native',supportedLimits:Array.from({length:91},(_,i)=>i+10),sleepHooks:false});
+      f.osState.ChargeLimitPending=true;
+    }
+    if(q.has('apple'))f.osState.ChargingToFullOverride=true;
+    f.restart();
+    return f;
   };
   if(typeof module!=='undefined') module.exports=fixture;
 })(globalThis);

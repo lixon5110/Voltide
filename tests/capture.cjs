@@ -12,7 +12,8 @@ const inject=['Core/engine.js','tests/fixture.js','tests/demo.js'].map(p=>readFi
     for(const variant of variants) {
       const [name,...flags]=variant.split('-');
       const menu=name==='menu',small=name==='small';
-      const w=menu?336:small?900:1076,h=menu?430:small?640:764;
+      const w=menu?336:small?900:name==='tall'?884:name==='wide'?1500:name==='arm'?996:1076,
+        h=menu?430:small?640:name==='tall'?960:name==='wide'?690:name==='arm'?650:764;
       const context=await browser.newContext({viewport:{width:w,height:h},deviceScaleFactor:+process.env.SCALE||1,reducedMotion:'reduce'});
       const page=await context.newPage();
       page.on('pageerror',e=>console.error('page error',e.message,e.stack));

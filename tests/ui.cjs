@@ -103,9 +103,15 @@ const run=async()=>{
   await act('go','overview');assert.ok(await page.locator('.emptyPlot').isVisible());
   await act('log');assert.ok(await page.locator('dialog').isVisible());await act('close');
   console.log('Charging, overrides, discharge, charts, schedules, calibration, language and data management passed');
-  for(const [width,height,q] of [[884,630,'?en'],[900,640,'?dark'],[950,700,'?native&en'],[1076,764,'?missing&empty'],[1024,700,'?intel&en&empty'],[1200,820,'?desktop&empty'],[1500,1050,'?firmware']]){
+  for(const [width,height,q] of [[884,630,'?en'],[900,640,'?dark'],[950,700,'?native&en'],[900,640,'?exact'],[945,655,'?native&en&apple'],[1076,764,'?missing&empty'],[1024,700,'?intel&en&empty'],[1200,820,'?desktop&empty'],[1500,1050,'?firmware']]){
     await page.setViewportSize({width,height});await visit(q);
     await layout(q+' overview');
+    if(q.includes('exact')){
+      assert.equal(await page.locator('.presets button').count(),5);
+      assert.match(await text('.connection'),/等待系统生效/);
+      assert.equal(await page.locator('#limit').getAttribute('max'),'70');
+    }
+    if(q.includes('apple')) assert.match(await text('.connection'),/macOS top-up/);
     for(const v of ['control','health','calibrate','tasks','settings']){
       await act('go',v);await layout(q+' '+v);
     }

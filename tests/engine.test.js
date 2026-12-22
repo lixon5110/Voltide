@@ -252,3 +252,27 @@ test('a thermal hold cannot be overridden by a manual limit increase while hot',
   assert.equal(f.writes.length,0);
   assert.equal(f.run('limit',75).c.limit,75);
 });
+test('native mode distinguishes a pending macOS target from an active limit',()=>{
+  const f=fixture();
+  f.caps.chargeControlMode='native';f.osState.ChargeLimitPending=true;
+  assert.equal(f.run('limit',83).c.pending,true);f.hardware.percent=83;
+  assert.deepEqual(f.run().events,[]);
+  f.osState.ChargeLimitPending=false;
+  assert.equal(f.run().c.pending,false);
+});
+test('automatic charging by macOS is not interrupted by a schedule or discharge',()=>{
+  const f=fixture();f.caps.chargeControlMode='native';
+  f.osState.ChargingToFullOverride=true;
+  f.pref('schedules',[rule]);
+  const s=f.run();assert.equal(s.c.systemTopUp,true);
+  assert.equal(s.log[0].code,'skipped');
+  assert.ok(f.run('drain',50).error);assert.ok(f.run('calibration','start').error);
+  assert.ok(f.run('once','full').error);assert.equal(f.writes.length,0);
+});
+test('invalid native service replies disable controls',()=>{
+  const f=fixture();f.caps.chargeControlMode='native';f.osState=null;
+  assert.equal(f.run().connection,'protocol');
+  f.osState={};f.config.chargeOnceTarget='<invalid>';
+  assert.equal(f.run().connection,'protocol');
+  assert.equal(f.writes.length,0);
+});

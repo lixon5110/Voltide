@@ -103,6 +103,10 @@ function summary() {
   if(drain) return t('放电至 '+drain.target+'% 或 '+clock(drain.until)+' 停止','Until '+drain.target+'% or '+clock(drain.until));
   if(c?.calibrating) return phaseName(c.calibration.phase);
   if(c?.once) return t('本次充至 '+c.once+'%，完成后恢复上限','Charging once to '+c.once+'%');
+  if(c?.systemTopUp) return t('macOS 正在临时充满电池','macOS is temporarily charging to full');
+  if(c?.pending) return t('已设为 '+c.limit+'%，等待 macOS 应用上限','Waiting for macOS to apply the '+c.limit+'% limit');
+  if(c?.adapterUntil) return t('适配器暂停至 '+clock(c.adapterUntil),'Adapter paused until '+clock(c.adapterUntil));
+  if(c?.disabledUntil) return t('限充暂停至 '+clock(c.disabledUntil),'Limit paused until '+clock(c.disabledUntil));
   if(!b.plugged && !b.charging) return b.minutes?t('预计可用 '+minutes(b.minutes),minutes(b.minutes)+' remaining'):t('正在使用内置电池','Using the internal battery');
   if(b.full) return t('电池已充满，正在使用电源适配器','Fully charged · Using the adapter');
   if(c && c.limit<100 && b.percent>=c.limit && !b.charging) return t('已达到 '+c.limit+'% 的充电上限','At the '+c.limit+'% charge limit');

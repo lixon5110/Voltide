@@ -105,14 +105,19 @@
     const cfg = read('/config');
     check(cfg && int(cfg.limit, 10, 100) && int(cfg.lowerLimitDelta, 0, 99), 'protocol');
     const native = caps.chargeControlMode === 'native';
+    const osState = native ? read('/battery-info') : null;
+    check(!native || (osState && typeof osState === 'object'), 'protocol');
     const limits = caps.supportedLimits || [];
-    check(Array.isArray(limits) && limits.every(n => int(n,10,100)), 'protocol');
+    check(Array.isArray(limits) && limits.length <= 91 && limits.every(n => int(n,10,100)), 'protocol');
+    check(cfg.chargeOnceTarget == null || int(cfg.chargeOnceTarget,0,100), 'protocol');
     const cal = caps.calibration ? read('/telemetry?power=0')?.calibration : null;
     check(!caps.calibration || typeof cal?.phase === 'string', 'protocol');
     const adapterOn = caps.adapterControl ? read('/adapter') : null;
     check(!caps.adapterControl || typeof adapterOn === 'boolean', 'protocol');
     return {
       version, mode: caps.chargeControlMode, limits, limit: cfg.limit,
+      pending: osState?.ChargeLimitPending === true,
+      systemTopUp: osState?.ChargingToFullOverride === true,
       delta: native ? null : cfg.lowerLimitDelta, once: cfg.chargeOnceTarget || 0,
       sleep: !!caps.sleepHooks, beforeSleep: !!cfg.disableChargingPreSleep,
       idle: !!cfg.preventIdleSleep, led: caps.magSafeLED ? cfg.controlMagSafeLED || 'disabled' : null,
@@ -188,7 +193,7 @@
       }
       function once(target, routine = false) {
         idle();
-        check(!c.once && !c.disabledUntil && b.plugged && c.limit < 100, 'unavailable');
+        check(!c.once && !c.disabledUntil && !c.adapterUntil && !c.systemTopUp && b.plugged && c.limit < 100, 'unavailable');
         check(target === 'full' || (target === 'limit' && c.mode !== 'native'), 'unsupported');
         check(b.percent < (target === 'full' ? 100 : c.limit), 'already');
         check(!prefs.heat || m.heatOwner !== service || c.mode !== 'legacy' || b.temperature == null
@@ -229,7 +234,7 @@
           return;
         }
         if (stopping || !c || !b.present || !prefs.heat || m.heatOwner !== service || hold || m.drain || c.calibrating
-            || c.mode !== 'legacy' || !b.plugged || c.adapterOn === false || c.disabledUntil
+            || c.mode !== 'legacy' || !b.plugged || c.adapterOn === false || c.adapterUntil || c.disabledUntil
             || b.temperature == null || b.temperature < prefs.threshold || b.percent < 20
             || b.percent >= 100 || b.percent - c.delta < 11 || (!c.once && b.percent >= c.limit)) return;
         // Never cut wall power as a way of stopping charging. Thermal overrides
@@ -287,7 +292,7 @@
             if (v === 'stop') { stopDrain(); break; }
             idle();
             check(c.adapterOn === true && !c.unsafeSleep && !b.lidClosed && b.plugged
-              && !c.once && !c.disabledUntil && !c.adapterUntil && int(v, 20, b.percent - 1), 'unavailable');
+              && !c.once && !c.disabledUntil && !c.adapterUntil && !c.systemTopUp && int(v, 20, b.percent - 1), 'unavailable');
             check(b.temperature == null || b.temperature < prefs.threshold, 'tooHot');
             m.drain = { target: v, until: now + b.drainMinutes * MINUTE, service };
             dirty = true; flush();
@@ -310,7 +315,7 @@
             check(c?.calibration && ['start','pause','resume','cancel'].includes(v), 'unsupported');
             if (v === 'start') {
               idle();
-              check(!c.once && !c.disabledUntil && b.plugged && !b.lidClosed && !c.unsafeSleep, 'unavailable');
+              check(!c.once && !c.disabledUntil && !c.adapterUntil && !c.systemTopUp && b.plugged && !b.lidClosed && !c.unsafeSleep, 'unavailable');
               check(b.temperature == null || b.temperature < prefs.threshold, 'tooHot');
             } else if (v === 'pause') check(c.calibration.canPause, 'busy');
             else if (v === 'resume') check(c.calibration.paused, 'busy');
@@ -337,7 +342,7 @@
         due.sort((a,b) => b.minute - a.minute);
         for (const rule of due) m.runs[rule.id] = stamp;
         dirty = true; flush();
-        if (m.hold || m.drain || c.once || c.disabledUntil || c.calibrating || c.adapterOn === false
+        if (m.hold || m.drain || c.once || c.systemTopUp || c.disabledUntil || c.adapterUntil || c.calibrating || c.adapterOn === false
             || (due[0].limit === 'full' && (!b.plugged || b.percent >= 100 || c.limit === 100))) {
           log('skipped'); return;
         }
@@ -389,7 +394,7 @@
           if (b.percent === 100 && previous.percent < 100) log('full');
           if (!c && b.plugged && b.percent >= prefs.reminder && previous.percent < prefs.reminder)
             log('reminder', prefs.reminder);
-          if (c?.limit < 100 && !c.once && !m.hold && !c.calibrating && b.plugged
+          if (c?.limit < 100 && !c.once && !c.systemTopUp && !c.pending && !m.hold && !c.calibrating && b.plugged
               && b.percent >= c.limit && previous.percent < c.limit) log('reached', c.limit);
           if (previous.temperature != null && b.temperature >= prefs.threshold && previous.temperature < prefs.threshold && !m.hold)
             log('hot', b.temperature);
