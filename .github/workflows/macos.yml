@@ -81,6 +81,12 @@ jobs:
           ref: f92b26475274a0261eab536737a51177041aaf50
           path: build/batt-fixture
           persist-credentials: false
+      - name: Install the upstream test toolchain
+        if: matrix.runner == 'macos-15-intel'
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25.x'
+          cache: false
       - name: Exercise upstream handlers on five simulated firmware profiles
         if: matrix.runner == 'macos-15-intel'
         run: bash scripts/contract.sh build/batt-fixture

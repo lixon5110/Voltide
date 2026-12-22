@@ -17,6 +17,6 @@ src = Path("tests/contract/voltide_test.go").resolve()
 Path("build/contract-overlay.json").write_text(json.dumps({"Replace": {str(dest):str(src)}}))
 PY
 cd "$upstream"
-go test -count=1 -timeout=120s -run '^TestVoltideClient$' \
+go test -v -count=1 -timeout=120s -run '^TestVoltideClient$' \
   -overlay "$root/build/contract-overlay.json" \
   -ldflags '-X github.com/charlie0129/batt/pkg/version.Version=v0.10.0' ./pkg/daemon
