@@ -35,7 +35,7 @@ int main(void) {
         VTRuntime *second = [VTRuntime new];
         NSDictionary *restored = [second step:@{@"type":@"refresh"} host:VTDevice()];
         if (![restored[@"prefs"][@"threshold"] isEqual:@39]) return 8;
-        if (![second changeInstallation:YES] || ![second changeInstallation:NO]) return 9;
+        if ([second changeInstallation:YES] || [second changeInstallation:NO]) return 9;
         NSLog(@"Runtime, JavaScriptCore, read-only IOKit, preference restore and script syntax passed.");
         curl_global_cleanup();
     }

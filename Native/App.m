@@ -296,9 +296,9 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
             NSMutableDictionary *meta = [@{@"type":type,@"id":action[@"id"] ?: @(-1)} mutableCopy];
             NSDictionary *request = action;
             if (installing || removing) {
-                BOOL ok = self.runtime && [self.runtime changeInstallation:installing];
-                if (!ok) meta[@"error"] = installing ? @"installFailed" : @"removeFailed";
-                request = @{@"type":(removing && ok ? @"detached" : @"refresh")};
+                NSString *problem = self.runtime ? [self.runtime changeInstallation:installing] : @"storage";
+                if (problem) meta[@"error"] = problem;
+                request = @{@"type":(removing && !problem ? @"detached" : @"refresh")};
             }
             NSDictionary *snapshot = [self.runtime step:request host:host];
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -412,8 +412,8 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     if (add) {
         alert.messageText = LANG("安装并启用充电服务？","Install and enable charge control?");
         alert.informativeText = LANG(
-        "Voltide 将从 GitHub 下载 batt 0.10.0，核对 SHA-256 后安装为系统后台服务，默认上限为 80%，低于 75% 回充。服务以管理员权限开机运行，本机管理员可控制充电。请先退出其他限充应用。可在设置中移除。",
-        "Downloads batt 0.10.0 from GitHub and checks SHA-256 before installing a system service. Starts at 80% with recharge below 75%. It runs as root at boot and accepts charge controls from local administrators. Quit other charge managers first. Remove it in Settings.");
+        "Voltide 将从 GitHub 下载 batt 0.10.0，核对 SHA-256 后安装为系统后台服务。默认上限 80%，直接控制模式下低于 75% 回充。服务以管理员权限开机运行，本机管理员可控制充电。请先退出其他限充应用。可在设置中移除。",
+        "Downloads batt 0.10.0 from GitHub and checks SHA-256 before installing a system service. Starts at 80%, recharging below 75% in direct mode. It runs as root at boot and accepts charge controls from local administrators. Quit other charge managers first. Remove it in Settings.");
     } else {
         alert.messageText = LANG("移除 Voltide 充电服务？","Remove the Voltide charging service?");
         alert.informativeText = LANG("将解除充电限制、停止后台控制服务并停用计划。电池读数及本地历史将保留。",

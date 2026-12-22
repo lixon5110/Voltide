@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 node --test tests/engine.test.js
 python3 tests/transport.py
+python3 tests/service.py
 sh -n Service/install.sh
 sh -n Service/uninstall.sh
 python3 scripts/embed.py

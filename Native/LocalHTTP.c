@@ -81,7 +81,8 @@ bool VTRequest(const char *socketPath, const char *method, const char *path,
     SET(CURLOPT_URL, url);
     SET(CURLOPT_NOSIGNAL, 1L);
     SET(CURLOPT_CONNECTTIMEOUT_MS, 700L);
-    SET(CURLOPT_TIMEOUT_MS, 2500L);
+    // Native charge-limit changes may wait for macOS to register the target.
+    SET(CURLOPT_TIMEOUT_MS, !strcmp(method,"GET") ? 2500L : 6500L);
     SET(CURLOPT_WRITEFUNCTION, receive);
     SET(CURLOPT_WRITEDATA, reply);
     SET(CURLOPT_HTTPHEADER, headers);

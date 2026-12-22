@@ -65,6 +65,7 @@ function receive(s,ack={}) {
   else if(ack.type==='limit'&&s.c) toast(t('上限已设为 ','Charge limit set to ')+s.c.limit+'%');
   else if(ack.type==='once') toast(s.c?.once?t('本次将充至 ','Charging once to ')+s.c.once+'%':t('已取消临时充电','One-time charge cancelled'));
   else if(ack.type==='erase') toast(t('本地记录已清除','Local records cleared'));
+  else if(ack.type==='install'&&!s.c) toast(why(s.connection),true);
   else if(ack.type==='install') toast(t('充电服务已安装','Service installed'));
   else if(ack.type==='uninstall') toast(t('充电服务已移除','Service removed'));
 }

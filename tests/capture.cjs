@@ -27,6 +27,13 @@ const inject=['Core/engine.js','tests/fixture.js','tests/demo.js'].map(p=>readFi
       await page.goto(pathToFileURL(path.resolve('UI/index.html')).href+'?'+q+(menu?'#menu':''));
       await page.waitForSelector(menu?'.menuPanel':'aside',{timeout:4000});
       await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode()));});
+      if(process.env.FULL==='1'&&!menu) {
+        for(let i=0;i<7;i++){
+          const extra=await page.evaluate(()=>{const el=document.querySelector('.content'); return el.scrollHeight-el.clientHeight;});
+          if(extra<=0)break;
+          await page.setViewportSize({width:w,height:page.viewportSize().height+extra+1});
+        }
+      }
       console.log(variant,await page.evaluate(()=>{const el=document.querySelector('.content')||document.querySelector('#app');return [el.clientHeight,el.scrollHeight,...Array.from(document.querySelectorAll('button,nav,h1,.stat,.caption,.row,.card')).filter(n=>n.scrollWidth>n.clientWidth+2).map(n=>[n.className,n.textContent.slice(0,15)])]}));
       await page.screenshot({path:path.join(results,variant+'.png')});
       await context.close();

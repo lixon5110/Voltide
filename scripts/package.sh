@@ -6,12 +6,16 @@ version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/C
 codesign --verify --strict --deep "$app"
 test ! -e "$app/Contents/Resources/fixture.js"
 mkdir -p dist
-folder=$(mktemp -d "$PWD/build/disk.XXXXXXXX")
-ditto "$app" "$folder/Voltide.app"
-ln -s /Applications "$folder/Applications"
 base="Voltide-$version-universal"
 ditto -c -k --keepParent --norsrc "$app" "dist/$base.zip"
-hdiutil create -ov -format UDZO -fs HFS+ -volname Voltide -srcfolder "$folder" "dist/$base.dmg"
+if [[ ${1:-} == --artwork ]]; then
+    python3 scripts/installer.py build "dist/$base.dmg"
+else
+    folder=$(mktemp -d "$PWD/build/disk.XXXXXXXX")
+    ditto "$app" "$folder/Voltide.app"
+    ln -s /Applications "$folder/Applications"
+    hdiutil create -ov -format UDZO -fs HFS+ -volname Voltide -srcfolder "$folder" "dist/$base.dmg"
+fi
 hdiutil verify "dist/$base.dmg"
 # Re-open both distribution formats to catch a broken archive, signature or path.
 check_bundle() {
@@ -31,6 +35,7 @@ hdiutil attach -readonly -nobrowse -mountpoint "$mounted" "dist/$base.dmg"
 trap 'hdiutil detach "$mounted"' EXIT
 test "$(readlink "$mounted/Applications")" = /Applications
 check_bundle "$mounted"
+if [[ ${1:-} == --artwork ]]; then python3 scripts/installer.py verify "$mounted"; fi
 hdiutil detach "$mounted"
 trap - EXIT
 cd dist

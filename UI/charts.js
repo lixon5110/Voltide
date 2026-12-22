@@ -10,17 +10,25 @@ function chart(large=false) {
   const rows = state.history.filter(a=>a[0]>=start && a[0]<=end && a[field]!=null);
   const last=rows[rows.length-1], b=state.b;
   const live=key==='level'?b.percent:key==='watts'?b.watts:b.temperature;
-  if (last && state.prefs.record && b.present && live!=null && last[0]<end) {
+  if (rows.length>=2 && state.prefs.record && b.present && live!=null && last[0]<end) {
     rows.push([end,b.percent,b.temperature,b.watts,+b.plugged]);
   }
   const head = large?seg('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('指标','Metric')):
     `<h2>${icon('chart-spline')}${t('电量趋势','Battery level')}</h2>`;
   let out = `<div class="chart card ${large?'large':''}"><div class="caption">${head}
     ${seg('range',range,[[6,t('6 小时','6h')],[24,t('24 小时','24h')],[168,t('7 天','7d')]],t('时间范围','Period'))}</div>`;
-  if(rows.length<2 || (rows.at(-1)[0]-rows[0][0]<60000)) {
+  if(rows.length<2 || rows.at(-1)[0]-rows[0][0]<60000) {
     plotted=[];
-    return out+`<div class="emptyPlot">${icon('activity',24)}<span>${!state.prefs.record?t('本地记录已暂停','Local history is paused'):
-      !b.present?why('noBattery'):t('每 5 分钟记录一次，积累两次读数后显示曲线','The curve appears after two readings, five minutes apart.')}</span></div></div>`;
+    const recording=state.prefs.record && b.present && live!=null;
+    const note=!state.prefs.record?t('已暂停本地记录','Local history is paused'):
+      !b.present?why('noBattery'):live==null?t('当前机型暂未提供这项读数','This reading is unavailable on this Mac.'):
+      last?t('已记录首个读数','First reading saved'):t('等待首次采样','Waiting for the first reading');
+    const detail=recording?t('每 5 分钟采样一次，下一次采样后会显示趋势。','Samples are taken every five minutes. The next reading will start the chart.'):null;
+    return out+`<div class="emptyPlot"><div class="firstReading">
+      <div class="tint">${icon(recording?'chart-spline':'activity',20)}</div><div><strong>${note}</strong>
+        ${detail?`<span>${detail}</span>`:''}</div></div>
+      ${recording&&last?`<div class="firstPoint" aria-label="${chartName(key)} ${last[field]}${unit}"><b></b>${last[field]}${unit}<time>${clock(last[0])}</time></div>`:''}
+      </div></div>`;
   }
   const values=rows.map(row=>row[field]);
   const lo=key==='level'?0:key==='temp'?Math.floor((Math.min(...values)-2)/5)*5:Math.min(0,Math.floor(Math.min(...values)/10)*10);

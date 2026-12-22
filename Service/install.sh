@@ -35,11 +35,11 @@ chmod 0710 "$dir"
 cd "$dir"
 url=https://github.com/charlie0129/batt/releases/download/v0.10.0/batt-v0.10.0-darwin-arm64.tar.gz
 /usr/bin/curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 \
-    --max-time 120 --max-filesize 5000000 -o batt.tar.gz "$url"
-echo 'fe4e3900c3388278c3af0892ae17dae12f800667bad24ce538ffda2e811f0d8f  batt.tar.gz' | /usr/bin/shasum -a 256 -c -
-/usr/bin/tar -xOf batt.tar.gz batt > batt
-/usr/bin/tar -xOf batt.tar.gz LICENSE > LICENSE
-echo '5c2106741d881844ed6fbaf656a61f58c16bea2cbed93270ee75203f9af65100  batt' | /usr/bin/shasum -a 256 -c -
+    --max-time 120 --max-filesize 5000000 -o batt.tar.gz "$url" || exit 61
+echo 'fe4e3900c3388278c3af0892ae17dae12f800667bad24ce538ffda2e811f0d8f  batt.tar.gz' | /usr/bin/shasum -a 256 -c - || exit 62
+/usr/bin/tar -xOf batt.tar.gz batt > batt || exit 62
+/usr/bin/tar -xOf batt.tar.gz LICENSE > LICENSE || exit 62
+echo '5c2106741d881844ed6fbaf656a61f58c16bea2cbed93270ee75203f9af65100  batt' | /usr/bin/shasum -a 256 -c - || exit 62
 /bin/rm batt.tar.gz
 chmod 0700 batt
 echo '{"limit":80,"lowerLimitDelta":5,"preventIdleSleep":false,"disableChargingPreSleep":true,"preventSystemSleep":false,"preventSleepOnAdapterDisable":false}' > batt.json
@@ -64,7 +64,7 @@ PLIST
 chown root:wheel "$plist"
 chmod 0644 "$plist"
 /usr/bin/plutil -lint "$plist"
-/bin/launchctl bootstrap system "$plist"
+/bin/launchctl bootstrap system "$plist" || exit 64
 bootstrapped=1
 i=0
 while [ "$i" -lt 15 ]; do

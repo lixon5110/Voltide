@@ -69,13 +69,18 @@
     return [state isKindOfClass:NSDictionary.class] ? state : nil;
 }
 
-- (BOOL)changeInstallation:(BOOL)install {
+- (NSString *)changeInstallation:(BOOL)install {
     // The only privileged actions are fixed scripts compiled into the binary.
     // The web view cannot supply script text, a path, an argument, or a URL.
     NSString *program = [NSString stringWithUTF8String:install ? VT_install : VT_uninstall];
     NSString *script = @"on run argv\n"
         "set job to item 1 of argv\n"
+        "try\n"
         "do shell script (\"/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/var/root /bin/sh -c \" & quoted form of job) with administrator privileges\n"
+        "return \"0\"\n"
+        "on error errText number errCode\n"
+        "return errCode as text\n"
+        "end try\n"
         "end run";
 #ifdef VT_RUNTIME_TEST
     // Check syntax, never invoke the installer from the test binary.
@@ -83,17 +88,28 @@
     NSDictionary *details = nil;
     BOOL valid = program.length && [source compileAndReturnError:&details];
     if (!valid) NSLog(@"Installer script syntax error: %@",details);
-    return valid;
+    return valid ? nil : @"invalid";
 #else
     NSTask *job = [[NSTask alloc] init];
     job.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
     job.arguments = @[@"-e", script, program];
     job.standardInput = NSFileHandle.fileHandleWithNullDevice;
-    job.standardOutput = NSFileHandle.fileHandleWithNullDevice;
+    NSPipe *output = [NSPipe pipe];
+    job.standardOutput = output;
     job.standardError = NSFileHandle.fileHandleWithNullDevice;
-    if (![job launchAndReturnError:nil]) return NO;
+    NSString *fallback = install ? @"installFailed" : @"removeFailed";
+    if (![job launchAndReturnError:nil]) return fallback;
+    NSData *data = [output.fileHandleForReading readDataToEndOfFile];
     [job waitUntilExit];
-    return job.terminationStatus == 0;
+    if (job.terminationStatus != 0 || !data.length) return fallback;
+    NSString *reply = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    NSString *code = [reply stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if ([code isEqual:@"0"]) return nil;
+    if ([code isEqual:@"-128"]) return @"cancelled";
+    if (!install || !code.length) return fallback;
+    NSDictionary *issues = @{@"10":@"serviceExists", @"12":@"serviceUnavailable",
+        @"61":@"serviceDownload", @"62":@"serviceChecksum", @"64":@"serviceStart"};
+    return issues[code] ?: fallback;
 #endif
 }
 @end

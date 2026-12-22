@@ -64,15 +64,25 @@ jobs:
           name: Screenshot-${{ matrix.runner }}
           path: build/native-*.png
           if-no-files-found: error
+      - name: Select Python for the disk image tools
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - name: Package and verify disk image
         run: |
+          python3 -m venv build/image-tools
+          source build/image-tools/bin/activate
+          python3 -m pip install --only-binary=:all: --require-hashes -r scripts/dmg-requirements.txt
           node scripts/preview.mjs
-          bash scripts/package.sh
+          bash scripts/package.sh --artwork
       - uses: actions/upload-artifact@v7
         with:
           name: Voltide-universal-${{ matrix.runner }}
           path: dist/
           if-no-files-found: error
+      - name: Check the upstream archive and executable without installing
+        if: matrix.runner == 'macos-26'
+        run: python3 tests/service.py --download
       - name: Check out the pinned batt protocol test fixture
         if: matrix.runner == 'macos-15-intel'
         uses: actions/checkout@v7

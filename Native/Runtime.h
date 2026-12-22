@@ -3,5 +3,6 @@
 @interface VTRuntime : NSObject
 // Invoke only from the serial power queue.
 - (NSDictionary *)step:(NSDictionary *)action host:(NSDictionary *)host;
-- (BOOL)changeInstallation:(BOOL)install;
+// Returns nil on success, otherwise a fixed localization key for the UI.
+- (NSString *)changeInstallation:(BOOL)install;
 @end

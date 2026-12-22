@@ -123,7 +123,12 @@ const run=async()=>{
   }
   await page.setViewportSize({width:900,height:650});
   for (const q of ['?missing&empty','?intel&en&empty']) {
-    await visit(q);await act('alerts');await act('notifications');
+    await visit(q);
+    assert.match(await text('.firstPoint'),/72%/);
+    await page.evaluate(()=>{demoFixture.now+=300000;demoFixture.hardware.percent=74;});
+    await act('refresh');
+    assert.equal(await page.locator('.plot').count(),1);
+    await act('alerts');await act('notifications');
     await page.locator('[data-select=reminder]').selectOption('85');await idle();
     assert.equal(await page.locator('[data-select=reminder]').inputValue(),'85');
     assert.equal(await page.evaluate(()=>window.demoFixture.writes.length),0);
