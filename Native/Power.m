@@ -1,4 +1,5 @@
 #import "Power.h"
+#import <JavaScriptCore/JavaScriptCore.h>
 #import "LocalHTTP.h"
 #import <IOKit/IOKitLib.h>
 #import <IOKit/ps/IOPowerSources.h>
@@ -78,6 +79,8 @@ NSDictionary *VTReadPower(void) {
     out[@"millivolts"] = num(r[@"Voltage"]);
     NSNumber *amps = num(r[@"Amperage"]) ?: num(r[@"InstantAmperage"]);
     if (amps) out[@"milliamps"] = @(amps.intValue);
+    NSNumber *instant = num(r[@"InstantAmperage"]);
+    if (instant) out[@"instantMilliamps"] = @(instant.intValue);
     out[@"cycles"] = num(r[@"CycleCount"]);
     out[@"adapter"] = num(adapter[@"Watts"]);
     out[@"minutes"] = num(ps[[out[@"charging"] boolValue] ? @kIOPSTimeToFullChargeKey : @kIOPSTimeToEmptyKey]);
@@ -85,8 +88,8 @@ NSDictionary *VTReadPower(void) {
     NSNumber *voltageIn = num(power[@"SystemVoltageIn"]);
     out[@"loadMilliwatts"] = num(power[@"SystemLoad"]);
     out[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
-    if (![out[@"inputMilliwatts"] doubleValue] && currentIn && voltageIn)
-        out[@"inputMilliwatts"] = @(currentIn.doubleValue * voltageIn.doubleValue / 1000.0);
+    out[@"inputMillivolts"] = voltageIn;
+    out[@"inputMilliamps"] = currentIn;
     return out;
 }
 
@@ -156,4 +159,96 @@ NSString *VTExchange(NSString *service, NSString *method, NSString *endpoint, NS
     id data = VTParse(text);
     if (!data) return VTJSON(@{@"ok":@NO,@"error":@"protocol"});
     return VTJSON(@{@"ok":@YES,@"data":data});
+}
+
+// Sampling a few registry properties is independent of the 15 s policy cycle.
+// Reusing the registry entry keeps the one-second path small. Reconnect when
+// the service goes away, for example after a hardware or sleep transition.
+static id liveValue(io_registry_entry_t entry, CFStringRef key) {
+    return CFBridgingRelease(IORegistryEntryCreateCFProperty(entry,key,kCFAllocatorDefault,0));
+}
+
+@implementation VTLiveMeter {
+    io_service_t _battery;
+    JSValue *_convert;
+}
+- (instancetype)init {
+    self = [super init];
+    if (!self) return nil;
+#ifdef VT_RUNTIME_TEST
+    NSURL *url = [NSURL fileURLWithPath:@"Core/engine.js"];
+#else
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"engine" withExtension:@"js"];
+#endif
+    NSString *source = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil] : nil;
+    if (!source.length) return nil;
+    JSContext *context = [JSContext new];
+    [context evaluateScript:source withSourceURL:url];
+    _convert = context[@"Voltide"][@"electric"];
+    if (context.exception || !_convert || _convert.isUndefined) return nil;
+    return self;
+}
+- (void)dealloc {
+    if (_battery) IOObjectRelease(_battery);
+}
+- (NSDictionary *)electric:(NSDictionary *)properties {
+    NSDictionary *frame = [[_convert callWithArguments:@[properties ?: @{}]] toDictionary];
+    return [frame[@"labels"] isKindOfClass:NSDictionary.class] ? frame : nil;
+}
+- (NSDictionary *)read {
+    if (!_battery) _battery = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    if (!_battery) return [self electric:@{}];
+    NSNumber *installed = num(liveValue(_battery, CFSTR("BatteryInstalled")));
+    NSNumber *mv = num(liveValue(_battery, CFSTR("Voltage")));
+    if ((installed && !installed.boolValue) || (!installed && !mv)) {
+        IOObjectRelease(_battery);
+        _battery = IO_OBJECT_NULL;
+        return [self electric:@{}];
+    }
+    NSMutableDictionary *raw = [NSMutableDictionary dictionary];
+    raw[@"millivolts"] = mv;
+    NSNumber *now = num(liveValue(_battery,CFSTR("InstantAmperage")));
+    if (now) raw[@"instantMilliamps"] = @(now.intValue);
+    if (!now || now.intValue < -50000 || now.intValue > 50000) {
+        NSNumber *ma = num(liveValue(_battery,CFSTR("Amperage")));
+        if (ma) raw[@"milliamps"] = @(ma.intValue);
+    }
+    NSNumber *external = num(liveValue(_battery,CFSTR("ExternalConnected")));
+    NSDictionary *power = dict(liveValue(_battery,CFSTR("PowerTelemetryData")));
+    raw[@"plugged"] = @(external ? external.boolValue : [num(power[@"SystemPowerIn"]) doubleValue] > 0);
+    raw[@"loadMilliwatts"] = num(power[@"SystemLoad"]);
+    raw[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
+    raw[@"inputMillivolts"] = num(power[@"SystemVoltageIn"]);
+    raw[@"inputMilliamps"] = num(power[@"SystemCurrentIn"]);
+    return [self electric:raw];
+}
+@end
+
+static NSString *levelLabel(NSDictionary *state) {
+    NSDictionary *b = state[@"b"];
+    return [b[@"present"] boolValue] && num(b[@"percent"]) ? [NSString stringWithFormat:@"%@%%",b[@"percent"]] : @"—";
+}
+NSString *VTMenuTitle(NSDictionary *state, NSDictionary *meter) {
+    NSDictionary *prefs = state[@"prefs"];
+    NSString *style = prefs[@"statusStyle"] ?: @"live";
+    if ([style isEqual:@"icon"]) return @"";
+    if ([style isEqual:@"both"] || [style isEqual:@"percent"]) return levelLabel(state);
+    NSDictionary *labels = dict((meter ?: state[@"b"])[@"labels"]);
+    NSString *line = labels[style] ?: labels[@"live"] ?: @"— V  — W";
+    if ([prefs[@"showLevel"] boolValue])
+        return [NSString stringWithFormat:@"%@  %@",levelLabel(state),line];
+    return line;
+}
+NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, BOOL chinese) {
+    NSDictionary *m = meter ?: state[@"b"];
+    NSDictionary *labels = dict(m[@"labels"]);
+    NSNumber *ma = num(m[@"current"]);
+    NSString *current = ma ? [NSString stringWithFormat:@"%+.2f A",ma.doubleValue/1000.] : @"— A";
+    NSString *title = [NSString stringWithFormat:@"Voltide   %@\n%@   %@   %@\n%@   %@\n%@   %@",
+        levelLabel(state),chinese?@"电池":@"Battery",labels[@"battery"] ?: @"—",current,
+        chinese?@"系统功耗":@"System",labels[@"load"] ?: @"—",
+        chinese?@"适配器输入":@"Adapter",labels[@"adapter"] ?: @"—"];
+    if ([m[@"estimatedLoad"] boolValue])
+        return [title stringByAppendingString:chinese?@"\n≈ 为估算值":@"\n≈ is an estimate"];
+    return title;
 }

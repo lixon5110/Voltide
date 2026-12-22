@@ -41,23 +41,34 @@ void VTStartProbe(VTProbeView show) {
         NSURL *src = [NSBundle.mainBundle URLForResource:name withExtension:@"js"];
         [ctx evaluateScript:[NSString stringWithContentsOfURL:src encoding:NSUTF8StringEncoding error:nil]];
     }
-    JSValue *json = [ctx evaluateScript:@"let f=voltideFixture(); f.host.preview=true; "
-       "f.now=new Date(2026,3,6,18,0).getTime();"
-       "f.store={history:voltideHistory(f.now),prefs:{appearance:'light'}}; f.restart();"
-       "let light=JSON.stringify(f.run());let night=JSON.stringify(f.pref('appearance','dark'));"
-       "JSON.stringify([JSON.parse(light),JSON.parse(night)]);"];
+    JSValue *json = [ctx evaluateScript:
+       @"const models=[[],['dark'],['hold'],['battery'],['mix'],['intel','en']].map(options=>{"
+        " const f=voltidePreview(new Set(options));return f.run()"
+        "});JSON.stringify(models)"];
     NSArray *models = VTParse(json.toString);
-    if (models.count != 2) fail(ctx.exception.toString ?: @"JSCore sample unavailable");
+    if (models.count != 6) fail(ctx.exception.toString ?: @"JSCore sample unavailable");
     NSString *match = @"document.querySelector('.percent').textContent.trim()==='72%' && "
                        "document.querySelector('.limitValue').textContent==='80%' && ";
     NSString *main = [match stringByAppendingString:
-        @"document.querySelectorAll('.stat').length===4 && document.querySelector('.hero').offsetHeight>=165"
-         " && document.querySelectorAll('.curve').length>0 && document.documentElement.dataset.theme==="];
+        @"document.querySelectorAll('.stat').length===4 && document.querySelector('.levelMeter').offsetHeight>=32"
+         " && document.querySelector('.flowArt.split') && document.querySelector('[data-live=voltage]').textContent==='12.14 V'"
+         " && document.documentElement.dataset.theme==="];
+    NSString *panel = @"document.querySelector('.menuPanel').clientWidth===402 && "
+        "document.querySelector('.flow').getBoundingClientRect().bottom<=innerHeight && "
+        "document.querySelector('.gridButton').offsetHeight>=28 && ";
     NSArray *frames = @[
         @{@"model":models[0],@"name":@"overview",@"check":[main stringByAppendingString:@"'light'"]},
         @{@"model":models[1],@"name":@"dark",@"check":[main stringByAppendingString:@"'dark'"]},
-        @{@"model":models[0],@"name":@"menu",@"panel":@YES,@"check":[match stringByAppendingString:
-           @"document.querySelector('.menuPanel').clientWidth===336 && document.querySelector('.menuFoot').offsetHeight>0"]}
+        @{@"model":models[0],@"name":@"menu",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===280 && document.querySelectorAll('.ribbon').length===2 && document.querySelector('.flowValue').textContent==='16.45 W'"]},
+        @{@"model":models[2],@"name":@"ac",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===204 && !!document.querySelector('.flowArt.adapter')"]},
+        @{@"model":models[3],@"name":@"battery",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===204 && document.querySelector('.flowArt.battery .flowValue').textContent==='17.56 W'"]},
+        @{@"model":models[4],@"name":@"mixed",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===280 && document.querySelectorAll('.flowArt.merge .ribbon').length===2"]},
+        @{@"model":models[5],@"name":@"intel",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===280 && !!document.querySelector('.limitChip.monitor') && !document.querySelector('#meterLimit')"]}
     ];
     takeFrame(frames,show,90);
 }

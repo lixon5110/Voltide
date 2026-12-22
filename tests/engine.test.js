@@ -1,15 +1,15 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {battery,restore,validPref} = require('../Core/engine.js');
+const {battery,electric,restore,validPref} = require('../Core/engine.js');
 const fixture = require('./fixture.js');
 const rule = {id:1, days:62, minute:16*60+45, limit:85, enabled:true};
 
 test('computes watts, temperature, cycle count and capacity independently of the charge level',()=>{
   const f=fixture(), b=battery(f.hardware);
-  assert.equal(b.watts,21.1); assert.equal(b.temperature,30.7); assert.equal(b.health,96);
+  assert.equal(b.watts,21.12); assert.equal(b.temperature,30.7); assert.equal(b.health,96);
   assert.equal(b.cycles,126); assert.equal(b.input,37.8);
-  f.hardware.milliamps=-1130; assert.equal(battery(f.hardware).watts,-13.7);
+  f.hardware.milliamps=-1130; assert.equal(battery(f.hardware).watts,-13.72);
 });
 test('missing and out-of-range measurements never appear as zero, or fake 100% health',()=>{
   const b=battery({present:true,temp:92200,cycles:-1,current:70,max:100,design:6450});
@@ -169,11 +169,11 @@ test('samples at five-minute intervals and expires data after seven days',()=>{
 });
 test('uses a measured system load when present and labels estimates explicitly',()=>{
   const f=fixture(), h=f.hardware;
-  let b=battery(h);assert.equal(b.load,16.7);assert.equal(b.estimatedLoad,true);
+  let b=battery(h);assert.equal(b.load,16.68);assert.equal(b.estimatedLoad,true);
   h.loadMilliwatts=14100;b=battery(h);assert.equal(b.load,14.1);assert.equal(b.estimatedLoad,false);
   delete h.loadMilliwatts;delete h.inputMilliwatts;assert.equal(battery(h).load,null);
   h.plugged=false;h.milliamps=-1100;
-  b=battery(h);assert.equal(b.load,13.4);assert.equal(b.input,null);
+  b=battery(h);assert.equal(b.load,13.35);assert.equal(b.input,null);
   h.milliamps=0;assert.equal(battery(h).load,null);
 });
 test('monitor-only alerts respect the selected threshold without attempting a write',()=>{
@@ -275,4 +275,56 @@ test('invalid native service replies disable controls',()=>{
   f.osState={};f.config.chargeOnceTarget='<invalid>';
   assert.equal(f.run().connection,'protocol');
   assert.equal(f.writes.length,0);
+});
+
+test('the default menu label pairs pack voltage with system watts, without a service',()=>{
+  const f=fixture();f.service='intel';f.hardware.loadMilliwatts=16450;
+  const s=f.run();
+  assert.equal(s.prefs.statusStyle,'live');
+  assert.equal(s.prefs.meterInterval,1);
+  assert.equal(s.b.labels.live,'12.14 V  16.45 W');
+  assert.equal(s.b.labels.battery,'12.14 V  +21.12 W');
+  assert.equal(s.b.labels.adapter,'20.11 V  37.80 W');
+  assert.deepEqual(f.writes,[]);
+  assert.equal(f.pref('statusStyle','adapter').error,null);
+  assert.equal(f.pref('meterInterval',5).error,null);
+  assert.equal(f.pref('meterInterval',0).error,'invalid');
+  assert.equal(f.pref('showLevel',true).error,null);
+  assert.equal(f.pref('showLevel',null).error,'invalid');
+  f.restart();assert.equal(f.run().prefs.statusStyle,'adapter');
+  assert.equal(f.run().prefs.showLevel,true);
+  assert.equal(f.run().prefs.meterInterval,5);
+});
+test('instantaneous current, incoming supply and hybrid draw remain separate',()=>{
+  const h={millivolts:12161,milliamps:1700,instantMilliamps:-280,inputMilliamps:1146,inputMillivolts:19992,plugged:true};
+  const s=electric(h);
+  assert.equal(s.watts,-3.41);assert.equal(s.input,22.91);assert.equal(s.load,26.32);
+  assert.equal(s.labels.battery,'12.16 V  −3.41 W');
+  assert.equal(s.labels.load,'≈26.32 W');
+  assert.equal(s.voltage,12.161);
+  assert.equal(electric({...h,loadMilliwatts:27000}).labels.load,'27.00 W');
+  const unplug=electric({...h,plugged:false});
+  assert.equal(unplug.input,null);assert.equal(unplug.inputVoltage,null);
+  assert.equal(unplug.load,3.41);assert.equal(unplug.labels.adapter,'— V  — W');
+  assert.equal(electric({...h,instantMilliamps:0}).labels.power,'0.00 W');
+  assert.equal(electric({...h,instantMilliamps:1e10}).current,1700);
+});
+test('live sensor absence does not become a zero, an old sample or a rated adapter wattage',()=>{
+  const hidden=electric({present:false,millivolts:12100,loadMilliwatts:12000});
+  assert.equal(hidden.labels.live,'— V  — W');
+  assert.equal(electric({millivolts:11000,plugged:true,milliamps:100,adapter:67}).labels.live,'11.00 V  — W');
+  assert.equal(electric({millivolts:0,milliamps:1000,loadMilliwatts:8105}).labels.voltage,'— V');
+  assert.equal(electric({plugged:true,inputMilliwatts:12000}).labels.adapter,'— V  12.00 W');
+  assert.equal(electric({millivolts:10600,plugged:true,milliamps:20}).labels.live,'10.60 V  — W');
+});
+test('prior saves keep seven-column data and explicit menu choices across the upgrade',()=>{
+  const old=[1000,52,30,-5,0,99,3];
+  const a=restore({prefs:{statusStyle:'both'},history:[old]});
+  assert.equal(a.prefs.statusStyle,'live');
+  assert.deepEqual(a.history[0],[...old,null,null,null,null,null]);
+  assert.equal(restore({prefs:{statusStyle:'percent'}}).prefs.statusStyle,'percent');
+  assert.equal(restore({prefs:{statusStyle:'both',meterInterval:1}}).prefs.statusStyle,'both');
+  const f=fixture();
+  assert.deepEqual(f.run().history[0].slice(7),[12.14,16.68,37.8,20.11,1740]);
+  f.restart();assert.equal(f.run().history[0].length,12);
 });

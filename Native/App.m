@@ -22,12 +22,21 @@
 @property (strong) NSDictionary *model;
 @property (strong) NSDictionary *device;
 @property (strong) NSTimer *timer;
+@property (strong) NSTimer *meterTimer;
+@property (strong) dispatch_queue_t meterQueue;
+@property (strong) VTLiveMeter *meter;
+@property (copy) NSDictionary *live;
+@property BOOL reading, screensAsleep;
+@property NSUInteger meterEpoch;
 @property (strong) VTRuntime *runtime;
 @property (strong) dispatch_queue_t queue;
 @property (copy) NSString *pendingPage;
 @property BOOL mainReady, quickReady, quitting, installing, polling, loginLaunch;
 @property CFRunLoopSourceRef powerSource;
 - (void)sample;
+- (void)readMeter;
+- (void)updateMeterTimer;
+- (void)updateMeterText;
 - (void)open:(NSString *)page;
 @end
 
@@ -65,7 +74,8 @@ static void powerChanged(void *ref) {
     self.item = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     self.item.button.target = self;
     self.item.button.action = @selector(toggleMenu:);
-    self.item.button.title = @"Voltide";
+    self.item.button.title = @"— V  — W";
+    self.item.button.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
     [self.item.button sendActionOn:NSEventMaskLeftMouseUp|NSEventMaskRightMouseUp];
     UNUserNotificationCenter.currentNotificationCenter.delegate = self;
     NSNotificationCenter *ws = NSWorkspace.sharedWorkspace.notificationCenter;
@@ -82,11 +92,21 @@ static void powerChanged(void *ref) {
         if (panel ? !self.quickReady : !self.mainReady) return nil;
         self.model = sample;
         [self updateStatus];
+        NSString *expected = sample[@"b"][@"labels"][@"live"];
+        if (![self.item.button.title isEqual:expected]) {
+            NSLog(@"Unexpected status item text. Expected %@, got %@",expected,self.item.button.title);
+            exit(1);
+        }
+        NSLog(@"Live NSStatusBarButton title %@",self.item.button.title);
         WKWebView *web = panel ? self.quick : self.main;
         [self present:web ack:@{}];
         return web;
     });
 #else
+    self.meterQueue = dispatch_queue_create("io.github.lixon5110.Voltide.meter", DISPATCH_QUEUE_SERIAL);
+    [ws addObserver:self selector:@selector(screensOff:) name:NSWorkspaceScreensDidSleepNotification object:nil];
+    [ws addObserver:self selector:@selector(screensOn:) name:NSWorkspaceScreensDidWakeNotification object:nil];
+    [self updateMeterTimer];
     self.powerSource = IOPSNotificationCreateRunLoopSource(powerChanged, (__bridge void *)self);
     if (self.powerSource) CFRunLoopAddSource(CFRunLoopGetMain(), self.powerSource, kCFRunLoopCommonModes);
     self.timer = [NSTimer scheduledTimerWithTimeInterval:15 target:self selector:@selector(timerFired:) userInfo:nil repeats:YES];
@@ -138,12 +158,13 @@ static void powerChanged(void *ref) {
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     WKUserContentController *controller = [WKUserContentController new];
     [controller addScriptMessageHandler:self name:@"voltide"];
-    if (panel) [controller addUserScript:[[WKUserScript alloc] initWithSource:@"window.voltidePanel=true;"
+    if (panel) [controller addUserScript:[[WKUserScript alloc] initWithSource:@"window.voltidePanel=true;window.voltideNative=true;"
                                       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     config.userContentController = controller;
-    WKWebView *web = [[WKWebView alloc] initWithFrame:panel?NSMakeRect(0,0,336,430):NSMakeRect(0,0,1076,764)
+    WKWebView *web = [[WKWebView alloc] initWithFrame:panel?NSMakeRect(0,0,402,204):NSMakeRect(0,0,748,578)
                                         configuration:config];
     web.navigationDelegate = self;
+    if (panel) web.underPageBackgroundColor = NSColor.clearColor;
     web.allowsBackForwardNavigationGestures = NO;
     web.allowsMagnification = NO;
     web.allowsLinkPreview = NO;
@@ -169,7 +190,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     if (!self.window) {
         NSRect usable = NSScreen.mainScreen.visibleFrame;
-        NSRect frame = NSMakeRect(0,0,MIN(1076,usable.size.width-28),MIN(764,usable.size.height-24));
+        NSRect frame = NSMakeRect(0,0,MIN(748,usable.size.width-28),MIN(578,usable.size.height-24));
         NSWindowStyleMask mask = NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|
             NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskFullSizeContentView;
         self.window = [[NSWindow alloc] initWithContentRect:frame styleMask:mask backing:NSBackingStoreBuffered defer:NO];
@@ -178,12 +199,12 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         self.window.titlebarAppearsTransparent = YES;
         self.window.titleVisibility = NSWindowTitleHidden;
         self.window.movableByWindowBackground = YES;
-        self.window.minSize = NSMakeSize(884,630);
+        self.window.minSize = NSMakeSize(646,516);
         self.window.delegate = self;
         self.main = [self makeView:NO];
         self.window.contentView = self.main;
         [self.window center];
-        [self.window setFrameAutosaveName:@"Voltide.main"];
+        [self.window setFrameAutosaveName:@"Voltide.compact"];
     }
     if (self.window.isMiniaturized) [self.window deminiaturize:nil];
     [NSApp activateIgnoringOtherApps:YES];
@@ -209,12 +230,20 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         self.popover.behavior = NSPopoverBehaviorTransient;
         self.quick = [self makeView:YES];
         NSViewController *vc = [NSViewController new];
-        vc.view = self.quick;
+        NSVisualEffectView *surface = [[NSVisualEffectView alloc] initWithFrame:self.quick.frame];
+        surface.material = NSVisualEffectMaterialPopover;
+        surface.state = NSVisualEffectStateActive;
+        surface.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        surface.autoresizesSubviews = YES;
+        self.quick.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [surface addSubview:self.quick];
+        vc.view = surface;
         self.popover.contentViewController = vc;
-        self.popover.contentSize = NSMakeSize(336,430);
+        self.popover.contentSize = NSMakeSize(402,204);
     }
     [self.popover showRelativeToRect:self.item.button.bounds ofView:self.item.button preferredEdge:NSRectEdgeMinY];
     [self.quick.window makeKeyWindow];
+    [self readMeter];
     [self present:self.quick ack:@{}];
     [self sample];
 }
@@ -226,7 +255,15 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         meta[@"page"] = self.pendingPage;
         self.pendingPage = nil;
     }
-    NSDictionary *arguments = @{@"payload":VTJSON(self.model),@"metadata":VTJSON(meta)};
+    NSDictionary *model = self.model;
+    if (self.live) {
+        NSMutableDictionary *b = [self.model[@"b"] mutableCopy];
+        [b addEntriesFromDictionary:self.live];
+        NSMutableDictionary *updated = [self.model mutableCopy];
+        updated[@"b"] = b;
+        model = updated;
+    }
+    NSDictionary *arguments = @{@"payload":VTJSON(model),@"metadata":VTJSON(meta)};
     [web callAsyncJavaScript:@"VoltideUI.receive(JSON.parse(payload), JSON.parse(metadata));" arguments:arguments
                      inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *err) {
         if (err) NSLog(@"Voltide view error: %@", err.localizedDescription);
@@ -238,25 +275,90 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSInteger percent = [b[@"percent"] isKindOfClass:NSNumber.class] ? [b[@"percent"] integerValue] : 0;
     BOOL has = [b[@"present"] boolValue];
     NSString *style = self.model[@"prefs"][@"statusStyle"];
-    NSString *label = has ? [NSString stringWithFormat:@"%ld%%",percent] : @"—";
-    NSString *watts = [b[@"watts"] isKindOfClass:NSNumber.class] ?
-        [NSString stringWithFormat:@"%+.1f W",[b[@"watts"] doubleValue]] : @"— W";
     NSString *symbol = !has ? @"battery.0" : [b[@"charging"] boolValue] ? @"battery.100.bolt" :
         percent >= 90 ? @"battery.100" : percent >= 62 ? @"battery.75" :
         percent >= 37 ? @"battery.50" : percent >= 12 ? @"battery.25" : @"battery.0";
     NSStatusBarButton *button = self.item.button;
     NSImage *image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:LANG("电池","Battery")];
     image.template = YES;
-    button.image = [style isEqual:@"percent"] || [style isEqual:@"power"] ? nil : image;
+    button.image = [style isEqual:@"both"] || [style isEqual:@"icon"] ? image : nil;
     button.imagePosition = NSImageLeft;
-    button.font = [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightMedium];
-    button.title = [style isEqual:@"icon"] && image ? @"" : [style isEqual:@"power"] ? watts : label;
-    button.toolTip = [NSString stringWithFormat:@"Voltide · %@ · %@",label,watts];
-    button.accessibilityLabel = button.toolTip;
+    [self updateMeterText];
+    [self updateMeterTimer];
     NSString *scheme = self.model[@"prefs"][@"appearance"];
     NSAppearanceName name = [scheme isEqual:@"dark"] ? NSAppearanceNameDarkAqua :
         [scheme isEqual:@"light"] ? NSAppearanceNameAqua : nil;
     NSApp.appearance = name ? [NSAppearance appearanceNamed:name] : nil;
+}
+
+- (void)updateMeterText {
+    NSStatusBarButton *button = self.item.button;
+    NSString *label = VTMenuTitle(self.model,self.live);
+    if (!label.length && !button.image) label = @"Voltide";
+    if (![button.title isEqual:label]) button.title = label;
+    NSString *tip = VTMeterTooltip(self.model,self.live,self.chinese);
+    if (![button.toolTip isEqual:tip]) {
+        button.toolTip = tip;
+        button.accessibilityLabel = tip;
+    }
+}
+
+- (void)updateMeterTimer {
+#ifndef VT_UI_TEST
+    if (self.screensAsleep || self.quitting) return;
+    NSInteger interval = [self.model[@"prefs"][@"meterInterval"] integerValue];
+    if (interval != 2 && interval != 5) interval = 1;
+    if (self.meterTimer && self.meterTimer.timeInterval == interval) return;
+    [self.meterTimer invalidate];
+    self.meterTimer = [NSTimer timerWithTimeInterval:interval target:self selector:@selector(meterFired:) userInfo:nil repeats:YES];
+    self.meterTimer.tolerance = 0.05 * interval;
+    [NSRunLoop.mainRunLoop addTimer:self.meterTimer forMode:NSRunLoopCommonModes];
+    [self readMeter];
+#endif
+}
+
+- (void)meterFired:(NSTimer *)timer { [self readMeter]; }
+
+- (void)readMeter {
+#ifndef VT_UI_TEST
+    if (self.screensAsleep || self.quitting || self.reading || !self.meterQueue) return;
+    self.reading = YES;
+    NSUInteger epoch = self.meterEpoch;
+    dispatch_async(self.meterQueue, ^{
+        @autoreleasepool {
+            if (!self.meter) self.meter = [VTLiveMeter new];
+            NSDictionary *next = [self.meter read];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.reading = NO;
+                if (self.quitting || self.screensAsleep) return;
+                if (epoch != self.meterEpoch) { [self readMeter]; return; }
+                if (!next || [next isEqual:self.live]) return;
+                self.live = next;
+                [self updateMeterText];
+                if (self.mainReady && self.window.isVisible && !self.window.isMiniaturized)
+                    [self sendLive:self.main];
+                if (self.quickReady && self.popover.shown) [self sendLive:self.quick];
+            });
+        }
+    });
+#endif
+}
+- (void)sendLive:(WKWebView *)web {
+    [web callAsyncJavaScript:@"VoltideUI.live(JSON.parse(values));" arguments:@{@"values":VTJSON(self.live)}
+                     inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+
+- (void)screensOff:(NSNotification *)note {
+    self.screensAsleep = YES;
+    self.meterEpoch++;
+    [self.meterTimer invalidate];
+    self.meterTimer = nil;
+    self.live = nil;
+}
+- (void)screensOn:(NSNotification *)note {
+    self.screensAsleep = NO;
+    [self updateMeterTimer];
+    [self readMeter];
 }
 
 - (void)timerFired:(NSTimer *)timer { [self sample]; }
@@ -270,9 +372,11 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 #endif
 }
 - (void)willSleep:(NSNotification *)note {
+    [self screensOff:note];
     if (!self.quitting && !self.installing) [self submit:@{@"type":@"sleep"} from:nil];
 }
 - (void)didWake:(NSNotification *)note {
+    [self screensOn:note];
     if (!self.quitting && !self.installing) [self submit:@{@"type":@"wake"} from:nil];
 }
 
@@ -306,7 +410,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                 if (installing || removing) self.installing = NO;
                 if (!snapshot) {
                     if ([type isEqual:@"quit"]) { [NSApp replyToApplicationShouldTerminate:YES]; return; }
-                    self.item.button.title = @"Voltide !";
+                    [self updateMeterText];
                     self.item.button.toolTip = LANG("电池监测初始化失败","Power monitoring failed to initialize");
                     WKWebView *view = sender ?: self.main;
                     [view evaluateJavaScript:@"window.VoltideUI?.receive(null,{fatal:true});" completionHandler:nil];
@@ -327,6 +431,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                         [alert addButtonWithTitle:LANG("仍然退出","Quit anyway")];
                         if ([alert runModal] != NSAlertSecondButtonReturn) {
                             self.quitting = NO;
+                            [self updateMeterTimer];
                             [NSApp replyToApplicationShouldTerminate:NO];
                             return;
                         }
@@ -392,10 +497,10 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     panel.nameFieldStringValue = @"Voltide.csv";
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
         if (result != NSModalResponseOK || !panel.URL) return;
-        NSMutableString *csv = [NSMutableString stringWithString:@"timestamp_utc,level_percent,temperature_c,battery_watts,external_power,health_percent,cycles\r\n"];
+        NSMutableString *csv = [NSMutableString stringWithString:@"timestamp_utc,level_percent,temperature_c,battery_watts,external_power,health_percent,cycles,battery_volts,system_watts,adapter_watts,adapter_volts,battery_milliamps\r\n"];
         NSISO8601DateFormatter *formatter = [NSISO8601DateFormatter new];
         for (NSArray *row in rows) {
-            if (row.count != 7 || ![row[0] isKindOfClass:NSNumber.class]) continue;
+            if (row.count != 12 || ![row[0] isKindOfClass:NSNumber.class]) continue;
             NSDate *at = [NSDate dateWithTimeIntervalSince1970:[row[0] doubleValue]/1000];
             [csv appendString:[formatter stringFromDate:at]];
             for (NSUInteger i=1; i<row.count; i++)
@@ -432,6 +537,13 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSDictionary *action = message.body;
     NSString *type = action[@"type"];
     if (![type isKindOfClass:NSString.class] || ![action[@"id"] isKindOfClass:NSNumber.class]) return;
+    if ([type isEqual:@"panelHeight"] && sender == self.quick) {
+        if (![action[@"value"] isKindOfClass:NSNumber.class]) return;
+        NSInteger height = [action[@"value"] integerValue];
+        if (height == 204 || height == 280 || height == 324)
+            self.popover.contentSize = NSMakeSize(402,height);
+        return;
+    }
     if ([type isEqual:@"ready"]) {
         if (sender == self.main) self.mainReady = YES;
         if (sender == self.quick) self.quickReady = YES;
@@ -522,6 +634,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     [self.timer invalidate];
+    [self.meterTimer invalidate];
     if (self.powerSource) {
         CFRunLoopSourceInvalidate(self.powerSource);
         CFRelease(self.powerSource);

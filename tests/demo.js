@@ -3,6 +3,7 @@
   const q=new URLSearchParams(location.search);
   const f=voltidePreview(q);
   function postMessage({type,value,key,id}){
+    if(type==='panelHeight') {document.documentElement.dataset.panelHeight=String(value);return;}
     let ack={type,id};let snapshot;
     switch(type) {
       case 'window': location.hash=''; location.reload();return;

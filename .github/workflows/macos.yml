@@ -5,6 +5,8 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - 'releases/**'
+      - '.github/workflows/stage-release.yml'
   pull_request:
   workflow_dispatch:
 
@@ -41,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, macos-15-intel]
+        runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -53,7 +55,7 @@ jobs:
           node-version: '22'
       - name: Test policy, local transport and macOS frameworks
         run: bash scripts/check.sh
-      - name: Build universal app
+      - name: Compile for ARM64 and Intel
         run: bash scripts/build.sh
       - name: Launch test-only AppKit host and snapshot WebKit
         run: |
@@ -68,20 +70,20 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Package and verify disk image
+      - name: Verify ARM64, Intel and universal packages and start the installed app
         run: |
           python3 -m venv build/image-tools
           source build/image-tools/bin/activate
           python3 -m pip install --only-binary=:all: --require-hashes -r scripts/dmg-requirements.txt
           node scripts/preview.mjs
-          bash scripts/package.sh --artwork
+          bash scripts/package.sh --artwork --launch-test
       - uses: actions/upload-artifact@v7
         with:
-          name: Voltide-universal-${{ matrix.runner }}
+          name: Voltide-packages-${{ matrix.runner }}
           path: dist/
           if-no-files-found: error
       - name: Check the upstream archive and executable without installing
-        if: matrix.runner == 'macos-26'
+        if: matrix.runner == 'macos-15'
         run: python3 tests/service.py --download
       - name: Check out the pinned batt protocol test fixture
         if: matrix.runner == 'macos-15-intel'

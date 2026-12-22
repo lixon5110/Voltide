@@ -9,11 +9,12 @@ root = Path(__file__).resolve().parents[1]
 locations = {"Voltide.app": (186, 260), "Applications": (474, 260)}
 size = (660, 434)
 
-def build(image):
+def build(image, app):
+    assert app.name == "Voltide.app" and app.is_dir()
     build_dmg(str(image), "Voltide", settings={
         "format": "UDZO",
         "filesystem": "HFS+",
-        "files": [str(root / "build" / "Voltide.app")],
+        "files": [str(app)],
         "symlinks": {"Applications": "/Applications"},
         "background": str(root / "Artwork" / "Installer.png"),
         "icon": str(root / "Resources" / "AppIcon.icns"),
@@ -38,5 +39,5 @@ def verify(volume):
     print("Verified Finder icon locations, background, volume icon and window size.")
 
 if __name__ == "__main__":
-    command, target = sys.argv[1:]
-    {"build": build, "verify": verify}[command](Path(target).resolve())
+    command, *paths = sys.argv[1:]
+    {"build": build, "verify": verify}[command](*(Path(path).resolve() for path in paths))

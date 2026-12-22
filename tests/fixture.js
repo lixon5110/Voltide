@@ -7,9 +7,9 @@
       service: 'managed', version: 'v0.10.0', osState:{},
       hardware: {
         present:true, percent:72, plugged:true, charging:true, temp:3070, cycles:126, millivolts:12140,
-        milliamps:1740, rawMax:5824, design:6068, rawCurrent:4193, adapter:70, inputMilliwatts:37800
+        milliamps:1740, inputMillivolts:20110, rawMax:5824, design:6068, rawCurrent:4193, adapter:70, inputMilliwatts:37800
       },
-      host: {device:'MacBook Pro',model:'Mac15,6',chip:'Apple M3 Pro',os:'macOS 15.5',silicon:true,zh:true,login:false,version:'0.1.0'},
+      host: {device:'MacBook Pro',model:'Mac15,6',chip:'Apple M3 Pro',os:'macOS 15.5',silicon:true,zh:true,login:false,version:'0.2.0'},
       config:{limit:80,lowerLimitDelta:5,disableChargingPreSleep:true,controlMagSafeLED:'enabled'},
       caps:{chargingControl:true,chargeControlMode:'legacy',sleepHooks:true,magSafeLED:true,adapterControl:true,calibration:true},
       calibration:{phase:'Idle',paused:false,canPause:false,canCancel:false},
@@ -67,7 +67,10 @@
       const pct=Math.round(pa+(hours-a)/(b-a)*(pb-pa));
       const rate=(pb-pa)/(b-a)*.68;
       const w=rate>2?rate:rate< -2?rate:0;
-      return [pct,Math.round((29.2+Math.sin(hours*3)*1.7+Math.abs(w)*.18)*10)/10,Math.round(w*10)/10,+(w>=0),96,126];
+      const voltage=+(10.64+pct*.0209+Math.sin(hours)*.06).toFixed(3);
+      const load=+(w<0?-w:13+Math.sin(hours*5)*4).toFixed(2);
+      return [pct,Math.round((29.2+Math.sin(hours*3)*1.7+Math.abs(w)*.18)*10)/10,Math.round(w*10)/10,+(w>=0),96,126,
+        voltage,load,w>=0?+(load+w).toFixed(2):null,w>=0?20.11:null,Math.round(w*1000/voltage)];
     }
     const history=[];
     for(let i=2016;i>=0;i--){
@@ -87,6 +90,14 @@
     const history=q.has('empty')?[]:voltideHistory(now);
     f.store={history,prefs:{appearance:q.has('dark')?'dark':'light',heat:true},owner:'managed',
       log:[{time:now-33*60000,code:'connected'},{time:now-4*3600000,code:'reached',value:80}]};
+    f.hardware.loadMilliwatts=16450;
+    f.hardware.inputMilliwatts=37570;
+    if(q.has('hold'))Object.assign(f.hardware,{charging:false,percent:80,milliamps:0,inputMilliwatts:16450});
+    if(q.has('battery'))Object.assign(f.hardware,{charging:false,plugged:false,percent:80,millivolts:12030,milliamps:-1460,loadMilliwatts:17560});
+    if(q.has('mix'))Object.assign(f.hardware,{charging:false,percent:80,millivolts:12161,milliamps:-280,inputMilliwatts:22910,loadMilliwatts:27000});
+    if(q.has('low'))Object.assign(f.hardware,{charging:false,plugged:false,percent:9,milliamps:-1100});
+    if(q.has('absent')){delete f.hardware.millivolts;delete f.hardware.milliamps;delete f.hardware.loadMilliwatts;delete f.hardware.inputMilliwatts;delete f.hardware.inputMillivolts;}
+    if(q.has('hold')||q.has('battery')||q.has('mix'))f.config.limit=100;
     if(q.has('missing'))f.service='missing';
     if(q.has('intel')){f.service='intel';f.host.silicon=false;f.host.chip='Intel Core i7';}
     if(q.has('desktop')){f.service='missing';f.hardware={present:false};f.host.device='Mac';}

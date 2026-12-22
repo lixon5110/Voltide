@@ -11,7 +11,7 @@ svg.write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024
   <defs>
     <filter id="blur"><feGaussianBlur stdDeviation="18"/></filter>
   </defs>
-  <rect x="106" y="130" width="812" height="812" rx="204" fill="#003432" opacity=".29" filter="url(#blur)"/>
+  <rect x="106" y="130" width="812" height="812" rx="204" fill="#242734" opacity=".22" filter="url(#blur)"/>
   <g transform="translate(92 92) scale(8.4)" fill="none">''' + art + '</g></svg>')
 data = b''
 for size, names in [(16,['icp4']),(32,['icp5','ic11']),(64,['icp6','ic12']),

@@ -6,8 +6,7 @@ process.chdir(fileURLToPath(new URL('..',import.meta.url)));
 const read=p=>readFileSync(p,'utf8');
 const svg=n=>'data:image/svg+xml;base64,'+readFileSync('UI/'+n+'.svg').toString('base64');
 const mark=svg('mark');
-const css=read('UI/style.css').replace('url(day.svg)','url('+svg('day')+')')
-  .replace('url(night.svg)','url('+svg('night')+')');
+const css=read('UI/style.css');
 const script=s=>'<script>'+s.replaceAll('</script>', '<\\/script>')+'</script>';
 let child=read('UI/index.html').replace("script-src 'self'","script-src 'unsafe-inline'")
   .replace(/<link href="style\.css"[^>]*>/,()=>'<style>'+css+'</style>')
@@ -17,14 +16,15 @@ const bridge=`window.voltidePanel=VT_PANEL;
 window.previewBridge={postMessage(action){parent.postMessage({action},'*');}};
 window.addEventListener("message",e=>{
   if(e.source===parent && e.data?.state) VoltideUI.receive(e.data.state,e.data.ack);
+  else if(e.source===parent && e.data?.live) VoltideUI.live(e.data.live);
 });
 if(!window.voltidePanel) {
   const lights=document.createElement('i');
   lights.style.cssText='position:fixed;left:17px;top:15px;width:12px;height:12px;border-radius:50%;pointer-events:none;background:#ff6058;box-shadow:20px 0 #ffbd44,40px 0 #27c840';
   document.body.append(lights);
 }`;
-const scripts=['icons','components','charts','views','app'].map(n=>script(read('UI/'+n+'.js')
-  .replace('window.webkit?.messageHandlers?.voltide','window.previewBridge')
+const scripts=['icons','components','flow','charts','views','app'].map(n=>script(read('UI/'+n+'.js')
+  .replaceAll('window.webkit?.messageHandlers?.voltide','window.previewBridge')
   .replaceAll('mark.svg',mark))).join('\n');
 child=child.replace('</body>',()=>script(bridge)+scripts+'</body>');
 const page=read('tests/preview.html')

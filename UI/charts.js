@@ -1,17 +1,18 @@
 'use strict';
 const series = {
-  level: [1, '%', '电量','Level'], temp:[2,'°C','温度','Temperature'], watts:[3,'W','功率','Power']
+  level:[1,'%','电量','Level'], voltage:[7,'V','电压','Volts'], load:[8,'W','系统功耗','System'],
+  watts:[3,'W','电池功率','Battery'], input:[9,'W','输入','Input'], temp:[2,'°C','温度','Temp']
 };
 const chartName = key => t(series[key][2],series[key][3]);
 let plotted=[];
 function chart(large=false) {
   const key=large?metric:'level', [field,unit]=series[key];
   const end=state.now, span=range*3600000, start=end-span;
-  const rows = state.history.filter(a=>a[0]>=start && a[0]<=end && a[field]!=null);
+  const rows = state.history.filter(a=>a[0]>=start && a[0]<=end && Number.isFinite(a[field]));
   const last=rows[rows.length-1], b=state.b;
-  const live=key==='level'?b.percent:key==='watts'?b.watts:b.temperature;
+  const live=key==='level'?b.percent:key==='temp'?b.temperature:b[key];
   if (rows.length>=2 && state.prefs.record && b.present && live!=null && last[0]<end) {
-    rows.push([end,b.percent,b.temperature,b.watts,+b.plugged]);
+    rows.push([end,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles,b.voltage,b.load,b.input,b.inputVoltage,b.current]);
   }
   const head = large?seg('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('指标','Metric')):
     `<h2>${icon('chart-spline')}${t('电量趋势','Battery level')}</h2>`;
@@ -31,12 +32,12 @@ function chart(large=false) {
       </div></div>`;
   }
   const values=rows.map(row=>row[field]);
-  const lo=key==='level'?0:key==='temp'?Math.floor((Math.min(...values)-2)/5)*5:Math.min(0,Math.floor(Math.min(...values)/10)*10);
-  const hi=key==='level'?100:key==='temp'?Math.ceil((Math.max(...values)+2)/5)*5:Math.max(10,Math.ceil(Math.max(...values)/10)*10);
+  const lo=key==='level'?0:key==='voltage'?Math.floor(4*(Math.min(...values)-.02))/4:key==='temp'?Math.floor((Math.min(...values)-2)/5)*5:Math.min(0,Math.floor(Math.min(...values)/10)*10);
+  const hi=key==='level'?100:key==='voltage'?Math.ceil(4*(Math.max(...values)+.02))/4:key==='temp'?Math.ceil((Math.max(...values)+2)/5)*5:Math.max(10,Math.ceil(Math.max(...values)/10)*10);
   const px=v=>Math.max(0,Math.min(1000,(v-start)*1000/span));
   const py=v=>100-100*(v-lo)/(hi-lo);
   const d = n=>Number(n.toFixed(2));
-  plotted=rows.map(row=>({time:row[0],x:d(px(row[0])),y:d(py(row[field])),value:row[field]+unit,plug:row[4]}));
+  plotted=rows.map(row=>({time:row[0],x:d(px(row[0])),y:d(py(row[field])),value:(key==='voltage'?row[field].toFixed(3):row[field])+unit,plug:row[4]}));
   let parts=[[]];
   for (const a of plotted) {
     const prev=parts.at(-1).at(-1);
@@ -60,17 +61,17 @@ function chart(large=false) {
     }
     paths+=`<path d="${curve}V100H${first.x}Z" fill="url(#area)"/><path d="${curve}" class="curve"/>`;
   }
-  const ticks = large ? [0,.25,.5,.75,1] : [0,.5,1];
+  const ticks=large&&key!=='voltage'?[0,.25,.5,.75,1]:[0,.5,1];
   const grid=ticks.map(q=>`<div class="gridline" style="top:${100*q}%"><span>${d(hi-(hi-lo)*q)}${unit}</span></div>`).join('');
   const labels = Array.from({length:7},(_,i)=>{
     const at=start+span*i/6;
     return `<span style="left:${i*100/6}%">${i===6?t('现在','Now'):range===168?shortDate(at):clock(at)}</span>`;
   }).join('');
   const lastPt=plotted.at(-1);
-  const text=chartName(key)+' · '+t('最低 ','Min ')+Math.min(...values)+unit+' · '+t('最高 ','Max ')+Math.max(...values)+unit;
+  const text=chartName(key)+'  '+t('最低 ','Min ')+Math.min(...values)+unit+'  '+t('最高 ','Max ')+Math.max(...values)+unit;
   return out+`<div class="plot ${key}" tabindex="0" aria-label="${text}" role="img">${grid}
     <svg class="graph" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".26"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
+      <defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".16"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
       ${paths}
     </svg><div class="endpoint" style="left:${lastPt.x/10}%;top:${lastPt.y}%"></div>
     <div class="axis">${labels}</div><div class="cross" hidden><b></b><div></div></div>

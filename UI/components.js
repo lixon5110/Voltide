@@ -1,15 +1,15 @@
 'use strict';
-let state, zh = true, dark = false, view = 'overview', metric = 'level', range = 24;
+let state, zh = true, dark = false, view = 'overview', metric = 'voltage', range = 24;
 let waiting = false, resizing = false, busyControl = null;
 const $ = selector => document.querySelector(selector);
 const t = (cn, en) => zh ? cn : en;
 const panel = location.hash === '#menu' || window.voltidePanel === true;
 const pages = {
-  overview: ['layout-dashboard','电池概览','Overview'],
-  control:  ['sliders-horizontal','充电控制','Charging'],
-  health:   ['chart-no-axes-combined','电池数据','Insights'],
-  tasks:    ['calendar-clock','充电计划','Schedules'],
-  calibrate:['scan-heart','电池校准','Calibration'],
+  overview: ['battery','概览','Overview'],
+  control:  ['sliders-horizontal','充电','Charging'],
+  health:   ['chart-no-axes-combined','数据','Data'],
+  tasks:    ['calendar-clock','计划','Schedule'],
+  calibrate:['scan-heart','校准','Calibration'],
   settings: ['settings','设置','Settings']
 };
 const html = x => String(x ?? '').replace(/[&<>"']/g, ch =>
@@ -22,8 +22,8 @@ const toggle = (act,label,on,disabled=false) => `<button type="button" class="sw
 const seg = (act,value,choices,label='') => `<div class="segment" role="group" aria-label="${html(label)}">${choices.map(([v,l]) =>
   `<button type="button" ${attr(act,v)} aria-pressed="${value===v}">${l}</button>`).join('')}</div>`;
 const select = (act,value,options,label,disabled=false) => `<label class="select"><select data-select="${act}" aria-label="${html(label)}" ${disabled?'disabled':''}>${options.map(([v,l])=>`<option value="${html(v)}" ${v===value?'selected':''}>${html(l)}</option>`).join('')}</select>${icon('chevron-down',14)}</label>`;
-const caption = (title, ico, end = '') => `<div class="caption"><h2>${ico?icon(ico,18):''}${title}</h2>${end}</div>`;
-const row = (ico,title,sub,end,cls='') => `<div class="row ${cls}"><div class="tint">${icon(ico,19)}</div><div class="rowText"><h3>${title}</h3>${sub?`<p>${sub}</p>`:''}</div><div class="end">${end}</div></div>`;
+const caption = (title, ico, end = '') => `<div class="caption"><h2>${title}</h2>${end}</div>`;
+const row = (ico,title,sub,end,cls='') => `<div class="row ${cls}"><div class="rowText"><h3>${title}</h3>${sub?`<p>${sub}</p>`:''}</div><div class="end">${end}</div></div>`;
 const dash = '—';
 const pad = n => String(n).padStart(2,'0');
 const clock = ms => {const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes());};
@@ -39,7 +39,7 @@ const minutes = n => {
 function why(reason) {
   const notes = {
     missing: ['尚未安装充电服务。安装后即可设置充电上限。','Install the charging service to set a limit.'],
-    intel: ['Intel Mac 支持电池监测、趋势和提醒。充电控制需要 Apple 芯片。','Monitoring and alerts work on Intel. Charge control requires Apple silicon.'],
+    intel: ['Intel Mac 支持电池监测、趋势和提醒。充电需要 Apple 芯片。','Monitoring and alerts work on Intel. Charge control requires Apple silicon.'],
     denied: ['当前账户没有服务访问权限，请使用安装服务的管理员账户。','This account cannot reach the service. Check local administrator access.'],
     offline: ['充电服务未响应，请重试或在设置中移除后重新安装。','The charging service is offline. Retry or reinstall in Settings.'],
     version: ['检测到其他版本的 batt。此版本需要 batt 0.10.x。','A different batt version is installed. Voltide requires batt 0.10.x.'],
@@ -59,7 +59,7 @@ function why(reason) {
     login:['请将应用移入“应用程序”，并在登录项中允许启动。','Move Voltide to Applications and enable it in Login Items.'],
     cancelled:['已取消授权，充电服务未更改。','Authorization cancelled. The service was left unchanged.'],
     serviceExists:['检测到现有充电服务或配置。请先检查并移除冲突的安装。','An existing service or configuration conflicts with this installation.'],
-    serviceUnavailable:['服务未能确认充电控制能力。请检查固件支持情况。','Charge control was not detected. Check this Mac’s firmware support.'],
+    serviceUnavailable:['服务未能确认充电能力。请检查固件支持情况。','Charge control was not detected. Check this Mac’s firmware support.'],
     serviceDownload:['无法从 GitHub 下载充电服务。请检查网络后重试。','Could not download the service from GitHub. Check your connection and retry.'],
     serviceChecksum:['下载文件未通过完整性检查，已中止安装。','The service download failed integrity checks. Installation stopped.'],
     serviceStart:['macOS 无法加载后台服务。请检查系统登录项与后台活动。','macOS could not launch the service. Check Login Items and background activity.'],
@@ -84,7 +84,7 @@ function describe(e) {
     discharging:['开始放电，目标 '+v+'%','Discharging to '+v+'%'], powerRestored:['已恢复适配器供电','Adapter power restored'],
     heatHold:['温控已将上限调至当前电量','Temperature hold started'], cooled:['已恢复原上限 '+v+'%','Restored '+v+'% limit'],
     scheduledLimit:['按计划将上限设为 '+v+'%','Scheduled limit set to '+v+'%'],
-    scheduledTopUp:['已按计划开始临时充满','Scheduled top-up started'], skipped:['充电计划因状态冲突而跳过','Schedule skipped due to a conflict'],
+    scheduledTopUp:['已按计划开始临时充满','Scheduled top-up started'], skipped:['计划因状态冲突而跳过','Schedule skipped due to a conflict'],
     cal_start:['已开始校准','Calibration started'], cal_pause:['已暂停校准','Calibration paused'],
     cal_resume:['已继续校准','Calibration resumed'], cal_cancel:['已取消校准','Calibration cancelled']
   };
@@ -98,6 +98,7 @@ function status() {
   if(drain&&c) return ['arrow-down',t('主动放电','Discharging'),'amber'];
   if(b.full || (b.percent===100 && b.plugged)) return ['battery-full',t('已充满','Full'),''];
   if(b.charging) return ['zap',t('正在充电','Charging'),''];
+  if(b.plugged && b.watts < -0.05 && b.input>0) return ['plug-zap',t('混合供电','Hybrid power'),''];
   if(b.plugged) return ['plug-zap',t('电源供电','On power'),''];
   return ['battery',t('电池供电','On battery'),b.percent<=state.prefs.low?'amber':''];
 }

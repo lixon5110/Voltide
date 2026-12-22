@@ -26,6 +26,18 @@ int main(void) {
             @"typeof Voltide.battery(JSON.parse(input)).present === 'boolean'"
              " && voltideFixture().run('limit', 85).c.limit === 85"];
         if (![ok toBool]) return 4;
+        VTLiveMeter *meter = [VTLiveMeter new];
+        NSDictionary *live = [meter electric:@{@"present":@YES,@"millivolts":@12140,
+            @"instantMilliamps":@(-280),@"plugged":@YES,@"inputMilliwatts":@22910,
+            @"inputMillivolts":@20120,@"loadMilliwatts":@27000}];
+        if (![VTMenuTitle(@{},live) isEqual:@"12.14 V  27.00 W"]) return 11;
+        NSDictionary *testMenu = @{@"b":@{@"present":@YES,@"percent":@80},
+            @"prefs":@{@"statusStyle":@"adapter",@"showLevel":@YES}};
+        if (![VTMenuTitle(testMenu,live) isEqual:@"80%  20.12 V  22.91 W"]) return 12;
+        if (![VTMeterTooltip(testMenu,live,YES) containsString:@"−3.40 W"]) return 13;
+        if (![VTMenuTitle(@{},[meter electric:@{}]) isEqual:@"— V  — W"]) return 14;
+        if (![meter read][@"labels"][@"live"]) return 15;
+        NSLog(@"Read-only live meter, menu bar labels, power direction and sensor loss passed.");
         VTRuntime *runtime = [[VTRuntime alloc] init];
         if (!runtime) return 5;
         NSDictionary *first = [runtime step:@{@"type":@"refresh"} host:VTDevice()];

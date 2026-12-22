@@ -38,8 +38,11 @@ function paint(restore=true) {
   document.documentElement.lang=zh?'zh-Hans':'en';
   document.documentElement.dataset.theme=dark?'dark':'light';
   document.body.classList.toggle('compact',panel);
-  root.innerHTML=panel?menu():sidebar()+`<main>${header()}<div class="content" id="content"><div class="page ${view}">${screenViews[view]()}</div></div></main>`;
+  document.documentElement.classList.toggle('isPanel',panel);
+  document.documentElement.classList.toggle('onMac',!!window.voltideNative);
+  root.innerHTML=panel?menu():`<main>${header()}<div class="content" id="content"><div class="page ${view}">${screenViews[view]()}</div></div></main>`;
   if(!panel) $('.content').scrollTop=scroll;
+  else syncHeight();
   if(prev!==-1) {
     const next=root.querySelectorAll('button,input,select,[tabindex]')[prev];
     if(next&&next.tagName===focus.tagName&&next.dataset.act===focus.dataset.act) next.focus({preventScroll:true});
@@ -69,17 +72,48 @@ function receive(s,ack={}) {
   else if(ack.type==='install') toast(t('充电服务已安装','Service installed'));
   else if(ack.type==='uninstall') toast(t('充电服务已移除','Service removed'));
 }
-window.VoltideUI={receive,go};
+let lastHeight=0;
+function syncHeight(){
+  if(!panel||!state)return;
+  const needsSpace=sheet.open && (sheet.querySelector('#drainRange')||sheet.scrollHeight>180);
+  const height=needsSpace?324:['split','merge'].includes(channelType(state.b))?280:204;
+  if(height===lastHeight) return;
+  lastHeight=height;
+  window.webkit?.messageHandlers?.voltide?.postMessage({type:'panelHeight',id:0,value:height});
+}
+sheet.addEventListener('close',syncHeight);
+window.VoltideUI={receive,go,live};
 function openDialog(title,body,footer='',ok=null) {
   confirmRun=ok;
   sheet.innerHTML=`<div class="dialogHead"><h2 id="dialog-title">${title}</h2>${tool('close',t('关闭','Close'),'x')}</div>${body}${footer?`<div class="dialogFoot">${button('close',t('取消','Cancel'),null,'outline')}${footer}</div>`:''}`;
   sheet.showModal();
+  syncHeight();
 }
 function confirmAction(title,body,cta,ok,danger=false,extra=''){
   openDialog(title,`<p class="dialogText">${body}</p>${extra}`,
     button('confirm',cta,null,danger?'destructive':'primary'),ok);
 }
+function pickLimit() {
+  if (!free()) return;
+  const values=targets();
+  const common=[60,70,80,90,100].filter(n=>values.includes(n));
+  const choices=values.length<=5?values:common.length>=4?common:Array.from({length:5},(_,i)=>values[Math.round(i*(values.length-1)/4)]);
+  openDialog(t('充电上限','Charge limit'),`<div class="presets pickTargets">${choices.map(n=>`<button ${attr('pickLimit',n)} aria-pressed="${n===state.c.limit}">${n}%</button>`).join('')}</div>
+    <div class="pickDetails">${t('可拖动电量条上的竖线微调。','Drag the marker to fine-tune.')}${button(panel?'window':'go',t('充电设置','Charging'),null,'quiet','control')}</div>`);
+}
+function nearest(n) {
+  return targets().reduce((v,next)=>Math.abs(next-n)<Math.abs(v-n)?next:v);
+}
+function previewTarget(n) {
+  const meter=$('#meterLimit');
+  if (!meter) return;
+  meter.value=String(n);
+  meter.setAttribute('aria-valuetext',n+'%');
+  $('.levelMeter').style.setProperty('--limit',n+'%');
+  $('.limitValue').textContent=n+'%';
+}
 function chooseLimit(n) {
+  if(!free() || !targets().includes(n)) { paint();return; }
   if(n===state.c.limit && !state.c.once && !state.c.disabledUntil) {paint();return;}
   if(state.c.once||state.c.disabledUntil){
     paint();
@@ -130,9 +164,10 @@ function calibrationAction(which) {
   post('calibration',which);
 }
 const handlers = {
-  go, alerts:()=>{go('settings');$('#alerts')?.scrollIntoView({block:'center'});}, log:showLog, close:()=>sheet.close(), confirm:()=>{if(confirmRun?.()!==false)sheet.close();},
+  go, pick:pickLimit,pickLimit:v=>{sheet.close();chooseLimit(+v);}, alerts:()=>{go('settings');$('#alerts')?.scrollIntoView({block:'center'});}, log:showLog, close:()=>sheet.close(), confirm:()=>{if(confirmRun?.()!==false)sheet.close();},
   window:v=>post('window',v), batterySettings:()=>post('batterySettings'), repo:()=>post('repo'),
   quit:()=>post('quit'), refresh:()=>post('refresh'), theme:()=>post('pref',dark?'light':'dark','appearance'),
+  meterInterval:v=>post('pref',Number(v),'meterInterval'),
   appearance:v=>post('pref',v,'appearance'), range:v=>{range=Number(v);paint();},
   metric:v=>{metric=v;paint();}, limit:v=>chooseLimit(Number(v)),once:v=>post('once',v),
   askDrain:startDrain,stopDrain:()=>post('drain','stop'), cal:calibrationAction,
@@ -145,7 +180,7 @@ const handlers = {
   deleteRule:v=>confirmAction(t('删除计划','Delete schedule'),t('此计划不会再执行。当前上限不变。','This schedule will stop. Your current limit stays in effect.'),t('删除','Delete'),()=>post('pref',state.prefs.schedules.filter(r=>r.id!==Number(v)),'schedules'),true),
   day:(v,el)=>el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')!=='true')
 };
-for(const key of ['heat','notifications','record']) handlers[key]=v=>post('pref',v==='true',key);
+for(const key of ['heat','notifications','record','showLevel']) handlers[key]=v=>post('pref',v==='true',key);
 for(const key of ['idle','beforeSleep']) handlers[key]=v=>post(key,v==='true');
 document.addEventListener('click',e=>{
   const el=e.target.closest('button[data-act]');
@@ -166,6 +201,7 @@ document.addEventListener('pointercancel',()=>{resizing=false;paint();});
 document.addEventListener('input',e=>{
   const el=e.target;
   if(!el.matches('input[type=range]'))return;
+  if(el.id==='meterLimit'){previewTarget(nearest(+el.value));return;}
   const v=el.id==='limit'?targets()[+el.value]:Number(el.value);
   el.style.setProperty('--fill',(el.value-el.min)*100/Math.max(el.max-el.min,1)+'%');
   el.setAttribute('aria-valuetext',v+'%');
@@ -176,13 +212,14 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.id==='meterLimit'){resizing=false;chooseLimit(nearest(+el.value));return;}
   if(el.id==='limit'){resizing=false;chooseLimit(targets()[Number(el.value)]); return;}
   if(!el.matches('[data-select]'))return;
   busyControl=null;
   const k=el.dataset.select;
   if(k==='ruleLimit')return;
   if(k==='led'||k==='delta')post(k,k==='led'?el.value:Number(el.value));
-  else post('pref',['low','threshold','reminder'].includes(k)?Number(el.value):el.value,k);
+  else post('pref',['low','threshold','reminder','meterInterval'].includes(k)?Number(el.value):el.value,k);
 });
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='ruleForm') handlers.confirm();});
 sheet.addEventListener('click',e=>{if(e.target===sheet){
@@ -190,6 +227,13 @@ sheet.addEventListener('click',e=>{if(e.target===sheet){
   if(e.clientX<rect.x||e.clientX>rect.right||e.clientY<rect.y||e.clientY>rect.bottom) sheet.close();
 }});
 document.addEventListener('keydown',e=>{
+  if(e.target.id==='meterLimit'&&!waiting&&['ArrowLeft','ArrowDown','ArrowRight','ArrowUp','Home','End'].includes(e.key)){
+    e.preventDefault();
+    const values=targets(),i=values.indexOf(state.c.limit);
+    const j=e.key==='Home'?0:e.key==='End'?values.length-1:i+(['ArrowUp','ArrowRight'].includes(e.key)?1:-1);
+    if(values[j]!=null){previewTarget(values[j]);chooseLimit(values[j]);}
+    return;
+  }
   if(!sheet.open && (e.metaKey||e.ctrlKey) && !e.shiftKey && !panel){
     if(/^[1-5]$/.test(e.key)){e.preventDefault();go(Object.keys(pages)[+e.key-1]);}
     if(e.key===','){e.preventDefault();go('settings');}

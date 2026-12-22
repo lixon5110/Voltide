@@ -4,7 +4,7 @@
   'use strict';
   const MINUTE = 60000, DAY = 1440 * MINUTE;
   const basePrefs = {
-    appearance: 'auto', language: 'auto', statusStyle: 'both', notifications: false,
+    appearance: 'auto', language: 'auto', statusStyle: 'live', showLevel: false, meterInterval: 1, notifications: false,
     heat: false, threshold: 37, low: 20, reminder: 80, record: true, schedules: []
   };
   const defaults = () => ({ prefs: { ...basePrefs, schedules: [] }, history: [], log: [],
@@ -14,6 +14,40 @@
   const clean = (n, min, max) => number(n, min, max) ? n : null;
   const round = n => Math.round(n * 10) / 10;
   const check = (pass, reason = 'invalid') => { if (!pass) throw new Error(reason); };
+
+  // This pure path also runs in an isolated, read-only JSContext on the meter
+  // queue. No daemon access, preferences writes, history or rule execution.
+  function electric(raw) {
+    const n=raw?.present===false ? {} : raw||{};
+    const mv=clean(n.millivolts,1000,30000);
+    const current=clean(n.instantMilliamps,-50000,50000) ?? clean(n.milliamps,-50000,50000);
+    const rawWatts=mv && current!=null ? current*mv/1e6 : null;
+    const cents=x=>x==null?null:Math.round((x+Number.EPSILON)*100)/100;
+    const onAC=n.plugged===true;
+    const inputMV=onAC?clean(n.inputMillivolts,1000,60000):null;
+    const inputMA=onAC?clean(n.inputMilliamps,0,20000):null;
+    const fromVI=inputMV && inputMA!=null?clean(inputMV*inputMA/1e6,0.001,400):null;
+    const measuredIn=onAC?clean(n.inputMilliwatts,1,400000):null;
+    const incoming=measuredIn!=null?measuredIn/1000:fromVI;
+    const direct=clean(n.loadMilliwatts,1,400000);
+    const inferred=rawWatts==null || (onAC && incoming==null) || (!onAC && rawWatts>=0)
+      ? null : clean((incoming??0)-rawWatts,0,400);
+    const voltage=mv?mv/1000:null, inputVoltage=inputMV?inputMV/1000:null;
+    const watts=cents(rawWatts), input=cents(incoming);
+    const load=cents(direct!=null?direct/1000:inferred);
+    const estimatedLoad=direct==null&&inferred!=null;
+    const volts=v=>(v==null?'—':v.toFixed(2))+' V';
+    const power=(w,sign=false,approx=false)=>(w==null?'—':(approx?'≈':'')+
+      (sign&&w>0?'+':w<0?'−':'')+Math.abs(w).toFixed(2))+' W';
+    const batteryV=volts(voltage), batteryW=power(watts,true);
+    const systemW=power(load,false,estimatedLoad);
+    const inputV=volts(inputVoltage), inputW=power(input);
+    const labels={
+      live:batteryV+'  '+systemW, battery:batteryV+'  '+batteryW, adapter:inputV+'  '+inputW,
+      voltage:batteryV, load:systemW, power:batteryW, input:inputW, inputVoltage:inputV
+    };
+    return {voltage,current,watts,input,load,estimatedLoad,inputVoltage,inputCurrent:inputMA,labels};
+  }
 
   // IOPS gives the user-visible level. The raw cell capacities, if available,
   // are preferred for estimating health and must not be treated as percentages.
@@ -25,15 +59,8 @@
     const capacity = clean(n.rawMax, 100, 50000) ?? clean(n.nominal, 100, 50000)
       ?? clean(n.max, 101, 50000);
     const design = clean(n.design, 100, 50000);
-    const voltage = clean(n.millivolts, 1000, 30000);
-    // Some Intel registry entries expose negative signed values as unsigned.
-    const current = clean(n.milliamps, -50000, 50000);
+    const readings = electric(n);
     const temp = clean(n.temp, -2000, 8000);
-    const watts = current != null && voltage ? round(current * voltage / 1e6) : null;
-    const input = n.plugged ? clean(n.inputMilliwatts, 1, 300000) : null;
-    const measuredLoad = clean(n.loadMilliwatts, 1, 300000);
-    const estimate = watts == null || (!input && (n.plugged || watts>=0)) ? null
-      : clean((input || 0) / 1000 - watts, 0, 300);
     return {
       present: n.present === true && percent != null,
       percent: percent == null ? null : Math.min(100, Math.round(percent)),
@@ -43,11 +70,8 @@
       health: design && capacity ? Math.min(100, Math.round(100 * capacity / design)) : null,
       temperature: temp == null || temp === 0 ? null : round(temp / 100),
       cycles: clean(n.cycles, 0, 100000),
-      current, watts, input: input ? round(input / 1000) : null,
-      load: measuredLoad ? round(measuredLoad/1000) : estimate == null ? null : round(estimate),
-      estimatedLoad: !measuredLoad && estimate != null,
+      ...readings,
       drainMinutes: percent > 60 ? 30 : percent > 35 ? 15 : 5,
-      voltage: voltage ? Math.round(voltage / 10) / 100 : null,
       adapter: clean(n.adapter, 1, 400),
       minutes: clean(n.minutes, 1, 1440),
       lidClosed: n.lidClosed === true
@@ -63,7 +87,9 @@
     switch (key) {
       case 'appearance': return ['auto','light','dark'].includes(value);
       case 'language': return ['auto','zh','en'].includes(value);
-      case 'statusStyle': return ['both','icon','percent','power'].includes(value);
+      case 'statusStyle': return ['live','battery','adapter','voltage','load','power','input','both','icon','percent'].includes(value);
+      case 'meterInterval': return [1,2,5].includes(value);
+      case 'showLevel': return typeof value === 'boolean';
       case 'notifications': case 'heat': case 'record': return typeof value === 'boolean';
       case 'threshold': return int(value, 32, 45);
       case 'low': return int(value, 10, 40);
@@ -81,9 +107,13 @@
     for (const key of Object.keys(basePrefs)) {
       if (validPref(key, source.prefs?.[key])) m.prefs[key] = source.prefs[key];
     }
+    // v0.1 recorded its default 'both' on the first save. Migrate the
+    // default once. Keep explicit compact display choices and historical data.
+    if (source.prefs?.statusStyle === 'both' && source.prefs?.meterInterval == null) m.prefs.statusStyle='live';
     if (Array.isArray(source.history))
-      m.history = source.history.slice(-2017).filter(row => Array.isArray(row) && row.length === 7
-        && row.every(v => v == null || Number.isFinite(v)) && int(row[1], 0, 100) && row[0] > 0);
+      m.history = source.history.slice(-2017).filter(row => Array.isArray(row) && [7,12].includes(row.length)
+        && row.every(v => v == null || Number.isFinite(v)) && int(row[1], 0, 100) && row[0] > 0)
+        .map(row => row.length===7 ? [...row,null,null,null,null,null] : row);
     if (Array.isArray(source.log)) m.log = source.log.slice(0, 60)
       .filter(entry => entry && Number.isFinite(entry.time) && typeof entry.code === 'string');
     if (source.runs && typeof source.runs === 'object') m.runs = { ...source.runs };
@@ -402,7 +432,8 @@
         if (prefs.record) {
           const last = m.history[m.history.length-1];
           if (!last || now - last[0] >= 5 * MINUTE) {
-            m.history.push([now,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles]);
+            m.history.push([now,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles,
+              b.voltage,b.load,b.input,b.inputVoltage,b.current]);
             dirty = true;
           }
         }
@@ -414,7 +445,7 @@
         heatActive: !!(c?.mode === 'legacy' && m.heatOwner === service && prefs.heat && b.temperature != null) };
     };
   }
-  const api = {create, battery, accepts, validPref, snapshot, restore};
+  const api = {create, battery, electric, accepts, validPref, snapshot, restore};
   root.Voltide = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
