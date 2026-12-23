@@ -25,6 +25,11 @@ static void takeFrame(NSArray *frames, VTProbeView show, NSInteger tries) {
         [web evaluateJavaScript:nav completionHandler:nil];
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        BOOL dark = [frame[@"model"][@"prefs"][@"appearance"] isEqual:@"dark"];
+        NSAppearanceName appearance = [web.effectiveAppearance bestMatchFromAppearancesWithNames:
+                                      @[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]];
+        if (dark != [appearance isEqual:NSAppearanceNameDarkAqua])
+            fail([NSString stringWithFormat:@"Unexpected AppKit appearance for %@: %@",frame[@"name"],appearance]);
         [web evaluateJavaScript:frame[@"check"] completionHandler:^(id result,NSError *err) {
             if (err || ![result boolValue]) {
                 NSLog(@"Failed frame %@ with check %@",frame[@"name"],frame[@"check"]);
@@ -105,6 +110,15 @@ void VTStartProbe(VTProbeView show) {
         @{@"model":models[5],@"name":@"intel-health",@"page":@"health",@"check":
           @"document.querySelector('.scoreNumber').textContent==='95' && "
            "document.querySelector('.scoreCard h2').textContent==='Battery health score'"},
+        @{@"model":models[1],@"name":@"dark-health",@"page":@"health",@"check":
+          @"document.documentElement.dataset.theme==='dark' && !!document.querySelector('.scoreTicks')"},
+        @{@"model":models[1],@"name":@"dark-power",@"page":@"power",@"check":
+          @"document.documentElement.dataset.theme==='dark' && !!document.querySelector('.traceWindow .liveDot')"},
+        @{@"model":models[1],@"name":@"dark-settings",@"page":@"settings",@"check":
+          @"document.querySelector('.appearancePicker select').value==='dark' && "
+           "document.querySelector('.appearanceChoices [aria-pressed=true]').dataset.val==='dark'"},
+        @{@"model":models[1],@"name":@"dark-menu",@"panel":@YES,@"check":[panel stringByAppendingString:
+          @"innerHeight===280 && document.documentElement.dataset.theme==='dark' && !!document.querySelector('.ribbon.in')"]},
         @{@"model":models[6],@"name":@"ja-menu",@"panel":@YES,@"check":[panel stringByAppendingString:
           @"innerHeight===280 && document.querySelector('.menuTop').textContent.includes('今回だけ満充電')"]},
         @{@"model":models[0],@"name":@"menu",@"panel":@YES,@"check":[panel stringByAppendingString:

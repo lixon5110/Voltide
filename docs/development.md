@@ -13,6 +13,14 @@ open build/Voltide.app
 
 The build invokes Apple Clang for arm64 and x86_64 with a minimum deployment target of macOS 13. It checks the app property list, verifies both architectures and signs the bundle ad hoc. A local identity can be supplied through `CODESIGN_IDENTITY`. The build script does not submit the app for notarization.
 
+## Install from a checkout
+
+On macOS 13 or later, run `bash scripts/install-local.sh zh-Hans` from a trusted checkout. Substitute `en` or `ja` for a different default language. Quit any existing instance first. The [installer](../scripts/install-local.sh) uses the Apple Clang and Python tools, builds the same two architectures as the release, checks the ad hoc signature, installs the app and launches it. No precompiled app is pulled into this path. Local preferences take precedence over package defaults.
+
+The [copy helper](../scripts/InstallLocal.m) checks the bundle ID and build number, rejects links and uses Foundation’s same-volume replacement API. The default target is `/Applications`, with `~/Applications` as the fallback for new installations if the shared folder is read-only. An existing copy is updated in its original location. Pass `--stage /absolute/path` after the edition to test installation in that directory without launching. The helper is separate from the app and leaves the charging service and security preferences alone.
+
+A local build requires Command Line Tools. The downloaded binaries are ad hoc signed. An ordinary downloaded DMG may still trigger Gatekeeper until it is signed with a Developer ID certificate and notarized.
+
 ## Build the localized packages
 
 Use Python 3.12 with the pinned disk image tools. Node.js 22 or later builds the standalone preview. Run these commands after building the app.
@@ -51,6 +59,8 @@ Run `node Artwork/installer.mjs` to regenerate the Finder backgrounds and guide 
 ### Window materials and motion
 
 The AppKit host selects `NSGlassEffectView` at runtime on macOS 26 or later and `NSVisualEffectView` on earlier releases. The system glass surfaces sit behind the local WebKit controls. A guarded WebKit configuration SPI (`_setDrawsBackground:`) removes the opaque document backing when supported. This interface is outside the public SDK and may change. If it is absent, the view uses the built-in opaque presentation. Review this integration before considering Mac App Store distribution.
+
+The sidebar and the Settings previews write the same `appearance` preference. A cached explicit choice in `VTLastAppearance` colors the launch frame. The engine's saved setting takes priority on the first sample. AppKit forwards the effective appearance, contrast and transparency preferences to both WebKit views, including a parked popover. The offline preview uses media queries. Display changes do not issue sensor requests.
 
 The popover and main window keep separate render trees. Meter changes update text nodes, retarget ribbon coordinates and reuse the animated gradients. Plots outside the viewport skip live redraws. The display follows Reduce Motion and the in-app motion setting. Closing the window switches to accessory activation and leaves the native meter queue and status item intact.
 
@@ -137,7 +147,7 @@ Verify the app on an expendable test account with an attended, compatible MacBoo
 ## Staging a GitHub release
 
 1. Wait for the macOS workflow to pass on the intended push to `main`. Review `Voltide-packages-macos-26`, including the nine disk images and matching ZIPs, the preview and all nineteen hashes in `SHA256SUMS.txt`. Keep the twenty files from this one artifact together.
-2. Create a draft with a semantic version such as `v0.4.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
+2. Create a draft with a semantic version such as `v0.4.1` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
 3. Update [the staging manifest](../releases/draft.json) with the draft ID, source commit, run and artifact IDs, the SHA-256 of the downloaded artifact archive and the SHA-256 of its `SHA256SUMS.txt` file. Review the change before merging it to `main`.
 4. [The staging workflow](../.github/workflows/stage-release.yml) checks the build provenance and hashes before attaching files to that draft. It does not run the archived app, replace existing files, create a tag or publish the release. Re-running it can resume an interrupted upload if the existing files match.
 5. Compare the twenty GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.

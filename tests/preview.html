@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' about:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-  <title>Voltide 0.4 · 交互预览</title>
+  <title>Voltide 0.4.1 · 交互预览</title>
   <link rel="icon" type="image/svg+xml" href="APP_MARK">
   <style>
     *{box-sizing:border-box}
     :root{color-scheme:light;--ink:#23252a;--muted:#60626c;--button:#fff;--edge:#d8d9de;--base:#eceef2;--back:#e1e4ed;--sub:#e0e2e7;--tool:#f9f9fb}
-    :root.dark{color-scheme:dark;--ink:#f5f6fb;--muted:#bcc0c9;--button:#52535a;--edge:#383940;--base:#16171b;--back:#2a2c32;--sub:#38393e;--tool:#212226}
+    :root.dark{color-scheme:dark;--ink:#f4f6fa;--muted:#bec6d1;--button:#383e49;--edge:#454f5c;--base:#101319;--back:#212630;--sub:#181c23;--tool:#1d222b}
     body{margin:0;min-height:100vh;height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;background:var(--base);color:var(--ink);font:13px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"PingFang SC","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased}
     button,select{font:inherit;border:0;background:transparent;color:inherit;white-space:nowrap;padding:0 11px;cursor:pointer;height:29px;border-radius:7px;font-weight:500}
     select,#language{max-width:155px;appearance:none;-webkit-appearance:none;line-height:1.3;padding:0 25px 0 9px;background-color:var(--button);box-shadow:0 0 0 .5px var(--edge)}
@@ -41,7 +41,7 @@
     .menu #display{border-radius:26px}
     .main #sample{display:none}
     .main #display{background:#f5f5f7}
-    .dark .main #display{background:#202123}
+    .dark .main #display{background:#171b22}
     footer{text-align:center;color:var(--muted);font-size:12px;line-height:1.65;margin:2px 14px 17px}
     footer label{display:inline-flex;align-items:center;margin-right:12px;gap:5px;cursor:pointer}
     footer input{margin:0}
@@ -105,7 +105,7 @@
       const tr=(zh,en,ja)=>[zh,en,ja][VTStrings.locales.indexOf(locale)];
       document.documentElement.lang=locale==='zh'?'zh-Hans':locale;
       const title=tr('交互预览','Preview','プレビュー');
-      document.title='Voltide 0.4 · '+title;
+      document.title='Voltide 0.4.1 · '+title;
       document.querySelector('#demoTitle').textContent=title;
       document.querySelector('nav').setAttribute('aria-label',tr('预览选项','Preview options','プレビュー設定'));
       document.querySelector('[data-mode=menu]').textContent=t('menuBar');
@@ -132,7 +132,8 @@
       resize();
     }
     const src=new TextDecoder().decode(Uint8Array.from(atob("DOCUMENT_BASE64"),c=>c.charCodeAt(0)));
-    let panel=true,night=matchMedia('(prefers-color-scheme: dark)').matches,model,nextPage='overview',menuHeight=280,step=0,last,baseline,origin;
+    const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+    let panel=true,night=systemTheme.matches,model,nextPage='overview',menuHeight=280,step=0,last,baseline,origin;
     simulate.checked=!matchMedia('(prefers-reduced-motion: reduce)').matches;
     function resize() {
       const w=panel?402:1064,h=panel?menuHeight:690,total=h+(panel?37:0);
@@ -157,6 +158,7 @@
       if(night)q.set('dark','');
       model=voltidePreview(q);
       model.host.systemLanguage=system;
+      model.pref('appearance',last?.prefs.appearance||'auto');
       model.pref('language',language.value);
       last=null;
       baseline={...model.hardware};step=0;origin=model.now;
@@ -174,7 +176,7 @@
     function render(state,ack={}){
       last=state;
       const p=state.prefs;
-      night=p.appearance==='dark'||(p.appearance==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+      night=p.appearance==='dark'||(p.appearance==='auto'&&systemTheme.matches);
       document.documentElement.classList.toggle('dark',night);
       localize(p.language);
       showStatus(state.b,p);
@@ -214,6 +216,12 @@
     document.querySelectorAll('[data-mode]').forEach(el=>el.onclick=()=>show(el.dataset.mode));
     statusItem.onclick=()=>show('app');
     theme.onclick=()=>render(model.pref('appearance',night?'light':'dark'));
+    systemTheme.addEventListener('change',()=>{
+      if(last?.prefs.appearance!=='auto')return;
+      night=systemTheme.matches;
+      document.documentElement.classList.toggle('dark',night);
+      theme.textContent=night?t('light'):t('dark');
+    });
     document.querySelector('#reset').onclick=reset;
     device.onchange=reset;source.onchange=reset;
     language.onchange=()=>render(model.pref('language',language.value));

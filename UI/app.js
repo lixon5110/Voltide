@@ -3,6 +3,23 @@ const root=$('#app'), sheet=$('#sheet'), notice=$('#toast');
 const screenViews={overview,control:charging,health,tasks,calibrate:calibration,settings,power:powerMonitor,sleep:sleepSettings,
   shortcuts,popover:popoverSettings,menubar:meterPreferences};
 const media=matchMedia('(prefers-color-scheme: dark)');
+const opaqueMedia=matchMedia('(prefers-reduced-transparency: reduce)');
+const contrastMedia=matchMedia('(prefers-contrast: more)');
+let hostDisplay=null;
+function applyAppearance(mode) {
+  const root=document.documentElement;
+  const next=mode==='auto'?((hostDisplay?.dark??media.matches)?'dark':'light'):mode;
+  if(root.dataset.theme!==next)root.dataset.theme=next;
+}
+function display(options) {
+  const classes=document.documentElement.classList;
+  if(options)hostDisplay=options;
+  classes.toggle('solid',!!hostDisplay?.solid||opaqueMedia.matches);
+  classes.toggle('highContrast',!!hostDisplay?.contrast||contrastMedia.matches);
+  // AppKit sends the effective appearance even when this WKWebView is
+  // parked behind a closed popover. Reopening it should not flash white.
+  applyAppearance(hostDisplay?'auto':state?.prefs.appearance||'auto');
+}
 let toastTimer, requestNumber=0, pending=0, ruleEdit=null, confirmRun=null;
 function post(type,value,key) {
   if(waiting && !['window','quit','batterySettings','repo','page'].includes(type)) return;
@@ -66,9 +83,8 @@ function paint(restore=true) {
   const rail=$('.sideglass nav')?.scrollTop||0;
   const p=state.prefs;
   locale=VTStrings.language(p.language,state.host.systemLanguage);
-  dark=p.appearance==='dark'||(p.appearance==='auto'&&media.matches);
   document.documentElement.lang=locale==='zh'?'zh-Hans':locale;
-  document.documentElement.dataset.theme=dark?'dark':'light';
+  applyAppearance(p.appearance);
   document.documentElement.classList.toggle('still',p.motion===false);
   if(!canMove()&&(moving.size||tweens.size))endMotion();
   document.body.classList.toggle('compact',panel);
@@ -118,6 +134,7 @@ function receive(s,ack={}) {
   const wasFree=state&&free();
   const wasPlugged=state?.b.plugged;
   if(s) state=s;
+  if(ack.display)display(ack.display);
   if(ack.id===pending||ack.fatal) {
     notice.hidden=true;waiting=false;pending=0;root.removeAttribute('aria-busy');root.classList.remove('waiting');
   }
@@ -174,7 +191,7 @@ function active(shown) {
   if(!shown&&panel&&sheet.open)sheet.close();
 }
 document.addEventListener('visibilitychange',()=>active(!document.hidden));
-window.VoltideUI={receive,go,live,syncTrace,activity,active};
+window.VoltideUI={receive,go,live,syncTrace,activity,active,display};
 function openDialog(title,body,footer='',ok=null,control=false) {
   confirmRun=ok;
   sheet.toggleAttribute('data-control',control);
@@ -303,7 +320,7 @@ const handlers = {
   scoreInfo:()=>openDialog(t('scoreRules'),scoreInfo(state.b)),
   go, pick:pickLimit,pickLimit:v=>{sheet.close();chooseLimit(+v);}, alerts:()=>{go('settings');$('#alerts')?.scrollIntoView({block:'center'});}, log:showLog, close:()=>sheet.close(), confirm:()=>{if(confirmRun?.()!==false)sheet.close();},
   window:v=>post('window',v), batterySettings:()=>post('batterySettings'), repo:()=>post('repo'),
-  quit:()=>post('quit'), refresh:()=>post('refresh'), theme:()=>post('pref',dark?'light':'dark','appearance'),
+  quit:()=>post('quit'), refresh:()=>post('refresh'),
   meterInterval:v=>post('pref',Number(v),'meterInterval'),
   appearance:v=>post('pref',v,'appearance'), range:v=>chooseHistory(metric,Number(v)),
   metric:v=>chooseHistory(v,range), limit:v=>chooseLimit(Number(v)),once:v=>post('once',v),
@@ -381,5 +398,8 @@ document.addEventListener('keydown',e=>{
     if(e.key==='r'){e.preventDefault();post('refresh');}
   }
 });
-media.addEventListener('change',()=>paint());
+// A system change is a palette change only. Preserve scroll, graph cursors,
+// active controls and open sheets, including while dragging a charge limit.
+for(const setting of [media,opaqueMedia,contrastMedia])setting.addEventListener('change',()=>display());
+if(!window.voltideNative)display();
 post('ready');

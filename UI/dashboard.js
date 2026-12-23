@@ -1,4 +1,15 @@
 'use strict';
+const appearances=['auto','light','dark'];
+function appearancePicker(){
+  const choice=state.prefs.appearance;
+  const mark=choice==='auto'
+    ? '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/></svg>'
+    : icon(choice==='dark'?'moon':'sun',16);
+  return `<label class="appearancePicker" title="${t('appearance')} · ${t(choice)}">
+    ${mark}<select data-select="appearance" aria-label="${t('appearance')}">${appearances.map(v=>
+      `<option value="${v}" ${v===choice?'selected':''}>${t(v)}</option>`).join('')}</select>
+  </label>`;
+}
 function sidebar(){
   const navItem=(page,mark,alias='')=>{
     const label=t(alias||pages[page]),idx=Object.keys(pages).indexOf(page)+1;
@@ -24,7 +35,7 @@ function sidebar(){
       ${navItem('settings','settings-2','more')}
     </nav>
     <div class="globalTools">${tool('quit',t('quit'),'power')}${tool('go',t('settings'),'settings','settings',view==='settings'?'selected':'')}
-      <div class="stretch"></div>${tool('log',t('activity'),'history')}${tool('refresh',t('refresh'),'refresh-cw',null,'refresh')}</div>
+      ${appearancePicker()}${tool('log',t('activity'),'history')}${tool('refresh',t('refresh'),'refresh-cw',null,'refresh')}</div>
   </aside>`;
 }
 function windowContents(){
@@ -122,7 +133,7 @@ function overview(){
   const time=b.minutes&&(!b.plugged||b.charging)?minutes(b.minutes):dash;
   const eta=`<div class="measure eta"><span>${t(b.plugged?'fullEta':'durationLeft')}</span><strong>${icon('clock-3',13)}${time}</strong></div>`;
   const choice=select('minutes',liveMinutes,minuteChoices(),t('period'));
-  const card=(key,period,heading)=>`<section class="traceCard">${heading}${traceFrame(key,period)}</section>`;
+  const card=(key,period,heading)=>`<section class="traceCard metric-${key}">${heading}${traceFrame(key,period)}</section>`;
   const pct=val(b.percent,'%');
   return `<div class="dashboard">
     ${specCards()}

@@ -79,6 +79,7 @@ function traceFrame(key,period=0,large=false) {
   const label=t(viewTitles[key]);
   return `<div class="traceCanvas trace-${key} ${large?'detailed':''}" data-key="${key}" data-period="${period}"
     role="${large?'img':'button'}" tabindex="0" aria-label="${label}" aria-description="${t(large?'inspectChart':'chartHint')}">
+    <div class="traceWindow">
     <div class="traceGrid" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="traceStage" aria-hidden="true">
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none">
@@ -87,9 +88,10 @@ function traceFrame(key,period=0,large=false) {
         <path class="areaTrace" fill="url(#wash-${key})"/><path class="lineTrace" fill="none"/>
       </svg><b class="guideLine" hidden></b><i class="liveDot" hidden></i>
     </div>
+    <div class="scrubber" hidden><i></i><span><b></b><time></time></span></div>
+    </div>
     <div class="traceTicks" aria-hidden="true"></div><div class="traceTimes" aria-hidden="true"></div>
     <span class="traceWait" hidden></span>
-    <div class="scrubber" hidden><i></i><span><b></b><time></time></span></div>
   </div>`;
 }
 const fixed2=v=>+(v.toFixed(2));
@@ -211,7 +213,9 @@ document.addEventListener('pointermove',e=>{
   const canvas=e.target.closest('.traceCanvas'),info=traces.get(canvas);
   if(!info)return;
   if(info.hover==null&&info.slide?.playState==='running')info.slide.finish();
-  const box=canvas.getBoundingClientRect();
+  // Use the same inset extent as the SVG and its cursor. In the outer
+  // gutters a pointer still selects the first or last sample.
+  const box=canvas.querySelector('.traceWindow').getBoundingClientRect();
   info.hover=Math.max(0,Math.min(1,(e.clientX-box.x)/box.width));
   info.stamp=null;
   scrubTrace(canvas,info.data.from+info.hover*(info.data.end-info.data.from));

@@ -1,6 +1,25 @@
 # Voltide 使用手册
 
-[English](guide.en.md) · [日本語](guide.ja.md) · [返回首页](../README.md) · [下载 v0.4.0](https://github.com/lixon5110/Voltide/releases/tag/v0.4.0) · [构建与测试](development.md)
+[English](guide.en.md) · [日本語](guide.ja.md) · [返回首页](../README.md) · [下载 v0.4.1](https://github.com/lixon5110/Voltide/releases/tag/v0.4.1) · [构建与测试](development.md)
+
+## 在本机安装，无需去设置里放行
+
+如果 macOS 拦住了下载的应用，可以直接在 Mac 上编译安装。已有 Voltide 的话先按 `⌘Q` 退出。确认信任本仓库的源码后，打开「终端」粘贴这一行。
+
+```sh
+(d=$(mktemp -d) && /usr/bin/git -c advice.detachedHead=false clone -q --depth 1 -b v0.4.1 https://github.com/lixon5110/Voltide.git "$d" && /bin/bash "$d/scripts/install-local.sh" zh-Hans)
+```
+
+需要 Apple 命令行工具。首次使用如提示安装工具，按提示完成后再运行一次命令。脚本在本机编译通用版，安装到「应用程序」并启动。标准账户无写入权限时，新装会放在 `~/Applications`。不使用 `sudo`，不改安全设置，也不安装充电服务。
+
+## 深色模式与外观切换
+
+点侧栏底部的外观图标，或按 `⌘,` 打开设置，选择「跟随系统」「浅色」或「深色」。切换外观会保留图表光标。菜单栏小窗与控制窗口使用同一套颜色，支持「减少透明度」「增强对比度」和「减少动态效果」。
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/settings-dark.png">
+  <img src="images/settings.png" width="860" alt="外观预览，三种模式可供选择">
+</picture></p>
 
 ## 从菜单栏开始
 
@@ -29,7 +48,7 @@ DMG 文件名中的 `zh-Hans`、`en`、`ja` 对应简体中文、英文和日文
 
 实时 CSV 中，`adapter_milliamps` 是适配器电流，`system_watts_estimated` 为 1 时表示整机功耗经过估算，`continuous` 为 1 时表示与上一条记录之间采样连续。首条记录、休眠唤醒后和采样中断后的第一条为 0。空值和中断时段不计入电量估算。
 
-<img src="images/power-cursor.png" width="880" alt="功率监控中的时间光标与充放电量，示例数据">
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/power-cursor-dark.png"><img src="images/power-cursor.png" width="880" alt="功率监控中的时间光标与充放电量，示例数据"></picture>
 
 - 点“菜单小窗”分别选择流向图、数字读数和界面动效。系统开启“减少动态效果”时自动减少动画。macOS 26 使用原生液态玻璃，旧系统使用系统材质。
 - 点左下角齿轮或按 `⌘,` 打开设置。在通知里启用持续高功耗提醒，选择放电功率阈值。仅在电池供电且持续达到阈值 2 分钟后通知，间隔至少 15 分钟。

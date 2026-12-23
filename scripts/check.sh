@@ -8,6 +8,8 @@ python3 tests/service.py
 python3 tests/docs.py
 sh -n Service/install.sh
 sh -n Service/uninstall.sh
+bash -n scripts/install-local.sh
+bash -n tests/install-local.sh
 python3 scripts/embed.py
 if [[ $(uname -s) == Darwin ]]; then
     xcrun clang -mmacosx-version-min=13.0 -fobjc-arc -fblocks -O1 -Wall -Wextra -Wno-unused-parameter \

@@ -4,11 +4,11 @@
 <p align="center">Mac 菜单栏里的电池功率表。实时看电压、充放电瓦数和电力流向。</p>
 
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="下载 Apple 芯片版 ARM64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="下载 Apple 芯片版 ARM64 DMG"></a>
   &nbsp;
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="下载 Intel 版 x86_64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="下载 Intel 版 x86_64 DMG"></a>
 </p>
-<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.dmg">通用版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-preview.html">离线交互预览</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.0">v0.4.0 测试版</a></p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-universal.dmg">通用版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-preview.html">离线交互预览</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.1">v0.4.1 测试版</a></p>
 
 <p align="center">
   <picture>
@@ -17,21 +17,31 @@
   </picture>
 </p>
 
+## 在本机安装，无需去设置里放行
+
+如果 macOS 拦住了下载的应用，可以直接在 Mac 上编译安装。已有 Voltide 的话先按 `⌘Q` 退出。确认信任本仓库的源码后，打开「终端」粘贴这一行。
+
+```sh
+(d=$(mktemp -d) && /usr/bin/git -c advice.detachedHead=false clone -q --depth 1 -b v0.4.1 https://github.com/lixon5110/Voltide.git "$d" && /bin/bash "$d/scripts/install-local.sh" zh-Hans)
+```
+
+需要 Apple 命令行工具。首次使用如提示安装工具，按提示完成后再运行一次命令。脚本在本机编译通用版，安装到「应用程序」并启动。标准账户无写入权限时，新装会放在 `~/Applications`。不使用 `sudo`，不改安全设置，也不安装充电服务。
+
 ## 下载简体中文版
 
 适用于 **macOS 13 及以上的 MacBook**。本页安装包首次打开固定使用简体中文，不受系统语言影响。[English](README.en.md) 和 [日本語](README.ja.md) 页面提供对应语言的安装包。每种语言都有三种架构，只需安装一份。
 
 | 关于本机 | 架构 | 安装包 | 压缩包 |
 | --- | --- | --- | --- |
-| Apple 芯片（如 M1、M2、M3、M4） | ARM64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.zip) |
-| Intel 处理器 | x86_64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.zip) |
-| 不确定，或要在两种 Mac 上使用 | 通用 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.zip) |
+| Apple 芯片（如 M1、M2、M3、M4） | ARM64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-arm64.zip) |
+| Intel 处理器 | x86_64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-intel-x86_64.zip) |
+| 不确定，或要在两种 Mac 上使用 | 通用 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-zh-Hans-universal.zip) |
 
 在苹果菜单  → 关于本机查看“芯片”或“处理器”。打开 DMG，按箭头把左侧 **Voltide** 拖入右侧的 **应用程序**，等拷贝完成后从“应用程序”启动。按 `⌘,` 可在“通用 → 语言”里切换语言或手动选择跟随系统。
 
 <p align="center"><img src="docs/images/installer.png" width="530" alt="简体中文版安装示意图，按箭头从左向右拖入应用程序"></p>
 
-> 公开测试版使用 ad hoc 临时签名，尚无 Apple Developer ID 签名和公证。安装前请确认来源并核对 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/SHA256SUMS.txt)。系统拦截时，请先参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，也可以[从源码构建](docs/development.md)。
+> 公开测试版使用 ad hoc 临时签名，尚无 Apple Developer ID 签名和公证。安装前请确认来源并核对 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/SHA256SUMS.txt)。系统拦截时，请先参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，也可以[从源码构建](docs/development.md)。
 
 ## 从菜单栏看功率
 
@@ -40,6 +50,8 @@
 - **菜单栏** 可切换为整机功耗、适配器输入或单项显示，支持附加电量百分比。默认每秒采样一次，也可选 2 或 5 秒。传感器本身可能更新得更慢。
 - **菜单小窗** 可显示功率流向、电压和电流。充电、暂停充电、电池供电和混合供电分别显示不同的流向。可关闭动效，系统开启“减少动态效果”时也会停用动画。
 - **右键菜单栏数字** 或点小窗右上角的四格图标，打开仪表盘。此时 Dock 显示应用图标。点红色关闭按钮或按 `⌘W` 后，图标从 Dock 隐藏，菜单栏读数继续刷新。按 `⌘Q` 才会退出。
+
+点侧栏底部的外观图标，或按 `⌘,` 打开设置，选择「跟随系统」「浅色」或「深色」。切换外观会保留图表光标。菜单栏小窗与控制窗口使用同一套颜色，支持「减少透明度」「增强对比度」和「减少动态效果」。
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
@@ -50,7 +62,7 @@
 
 **功率监控** 显示最近 1、5、30 分钟的电池功率、电压、电流、整机功耗、适配器输入功率和电压、温度。移动鼠标或按方向键查看某一刻的读数。下方分别估算充入和放出的电量（Wh），跳过休眠和断读时段。可导出所选时间段的 CSV。
 
-<p align="center"><img src="docs/images/power-cursor.png" width="930" alt="用光标查看功率、平均值、峰值与充放电量"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/power-cursor-dark.png"><img src="docs/images/power-cursor.png" width="930" alt="用光标查看功率、平均值、峰值与充放电量"></picture></p>
 
 **健康与历史** 提供 6 小时、24 小时和 7 天趋势。设置里可以开启低电量、电量上限和持续高功耗提醒。后者会在仅用电池且放电功率连续 2 分钟达到设定阈值后提醒。仪表盘的应用排名只计算应用主进程的 CPU 使用率，可随时关闭。
 
@@ -62,7 +74,7 @@ macOS 26 的侧栏和小窗使用原生液态玻璃，旧系统使用系统材�
 
 满充容量和设计容量缺一时显示 `—`。缺少循环数据时跳过该项，macOS 的检修提示会限制最高分。分数由 Voltide 在本机估算，检修请以系统提示为准。评分不会改变充电设置。
 
-**0.4.0 电池识别修复** 同时适用于 Apple 芯片和 Intel。刚唤醒时读数不完整，应用会自动重试。电量暂不可用时，仍显示已读到的电压与功率。
+**电池识别** 同时适用于 Apple 芯片和 Intel。刚唤醒时读数不完整，应用会自动重试。电量暂不可用时，仍显示已读到的电压与功率。
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/health-dark.png">

@@ -1,5 +1,5 @@
 'use strict';
-let state, locale = 'zh', dark = false, view = 'overview', metric = 'voltage', range = 24;
+let state, locale = 'zh', view = 'overview', metric = 'voltage', range = 24;
 let waiting = false, resizing = false, busyControl = null;
 const $ = selector => document.querySelector(selector);
 const t = (key,...args) => VTStrings.text(locale,key,...args);

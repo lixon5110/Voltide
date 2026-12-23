@@ -4,11 +4,11 @@
 <p align="center">Live battery voltage and signed watts in the Mac menu bar. Click to see where the power goes.</p>
 
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Download the Apple silicon ARM64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Download the Apple silicon ARM64 DMG"></a>
   &nbsp;
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Download the Intel x86_64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Download the Intel x86_64 DMG"></a>
 </p>
-<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.dmg">Universal DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-preview.html">Offline preview</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.0">v0.4.0 beta</a></p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-universal.dmg">Universal DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-preview.html">Offline preview</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.1">v0.4.1 beta</a></p>
 
 <p align="center">
   <picture>
@@ -17,21 +17,31 @@
   </picture>
 </p>
 
+## Install locally without a security exception
+
+If macOS blocks the downloaded app, you can build this release on your Mac. Quit any running copy with `⌘Q`. Once you trust the source, paste this line into Terminal.
+
+```sh
+(d=$(mktemp -d) && /usr/bin/git -c advice.detachedHead=false clone -q --depth 1 -b v0.4.1 https://github.com/lixon5110/Voltide.git "$d" && /bin/bash "$d/scripts/install-local.sh" en)
+```
+
+Requires Apple Command Line Tools. If prompted, install the tools and repeat the command. It builds the universal app, installs it in Applications and launches it. New installs use `~/Applications` if the shared folder is read-only. It needs no `sudo`, leaves security settings unchanged and skips the optional charging service.
+
 ## Download Voltide in English
 
 For **MacBooks running macOS 13 or later**. These installers open in English regardless of the system language. Choose [简体中文](README.md) or [日本語](README.ja.md) for the other editions. The default edition is Simplified Chinese. Install just one copy.
 
 | About This Mac | Architecture | Installer | Archive |
 | --- | --- | --- | --- |
-| Apple silicon, such as M1, M2, M3 or M4 | ARM64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.zip) |
-| Intel processor | x86_64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.zip) |
-| Unsure, or using both kinds of Mac | Universal | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.zip) |
+| Apple silicon, such as M1, M2, M3 or M4 | ARM64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-arm64.zip) |
+| Intel processor | x86_64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-intel-x86_64.zip) |
+| Unsure, or using both kinds of Mac | Universal | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/Voltide-0.4.1-en-universal.zip) |
 
 Choose Apple menu  → About This Mac and look for Chip or Processor. Open the DMG, drag **Voltide** on the left to **Applications** on the right, then open the copy in Applications. Press `⌘,` and choose **General → Language** to change languages or follow macOS.
 
 <p align="center"><img src="docs/images/installer-en.png" width="530" alt="Installation illustration showing Voltide on the left and Applications on the right"></p>
 
-> This public beta is ad hoc signed. It has no Apple Developer ID signature or notarization. Check the source and [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/SHA256SUMS.txt) before installing. See [Apple’s guidance](https://support.apple.com/en-us/102445) if macOS blocks an app, or [build from source](docs/development.md).
+> This public beta is ad hoc signed. It has no Apple Developer ID signature or notarization. Check the source and [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.1/SHA256SUMS.txt) before installing. See [Apple’s guidance](https://support.apple.com/en-us/102445) if macOS blocks an app, or [build from source](docs/development.md).
 
 ## Read the menu bar
 
@@ -40,6 +50,8 @@ Choose Apple menu  → About This Mac and look for Chip or Processor. Open th
 - **Menu Bar** lets you switch to system load, adapter input or a single value and add the battery level. The meter samples every second by default, with 2 and 5 second options. Hardware sensors may update less often.
 - **Popover** lets you choose the power diagram, voltage, current and watts. The diagram changes as the Mac switches between charging, holding, discharging and drawing from both sources. You can turn off motion effects. Voltide also respects Reduce Motion.
 - **Right-click the readings** or use the four-square button to open the dashboard with its Dock icon. The red close button or `⌘W` hides the icon and leaves the menu bar meter running. Use `⌘Q` to quit.
+
+Use the appearance icon at the bottom of the sidebar or press `⌘,` to choose Auto, Light or Dark. Both windows change together and the graph cursor stays in place. Voltide respects Reduce Transparency, Increase Contrast and Reduce Motion.
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-dark.png">
@@ -50,7 +62,7 @@ Choose Apple menu  → About This Mac and look for Chip or Processor. Open th
 
 **Power Monitor** shows the past 1, 5 or 30 minutes of battery watts, voltage, current, system load, adapter watts and volts, and temperature. Use the pointer or arrow keys to inspect a sample. Energy in and out is estimated separately in Wh, excluding sleep and gaps. Export the selected interval to CSV.
 
-<p align="center"><img src="docs/images/en-power-cursor.png" width="930" alt="Inspecting a sample, average and peak battery power and energy transferred"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en-power-cursor-dark.png"><img src="docs/images/en-power-cursor.png" width="930" alt="Inspecting a sample, average and peak battery power and energy transferred"></picture></p>
 
 **Health & History** covers 6 hours, 24 hours or 7 days. Settings include battery alerts and an optional sustained power alert after 2 minutes at or above a chosen discharge rate on battery. The dashboard can also show CPU usage for each app’s main process. You can turn this list off.
 
@@ -62,7 +74,7 @@ Click the number next to **Battery Health** or press `⌘3` to open **Health & H
 
 Missing capacity data leaves the score blank. Missing cycle data skips the deduction. The condition reported by macOS can cap the score. Voltide calculates this estimate locally and never adjusts charging based on it. Follow macOS guidance for service.
 
-**New in 0.4.0** Both Apple silicon and Intel builds retry incomplete battery readings after wake. Available voltage and power readings stay visible even when the charge level is missing.
+**Battery detection** Both Apple silicon and Intel builds retry incomplete battery readings after wake. Available voltage and power readings stay visible even when the charge level is missing.
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-health-dark.png">

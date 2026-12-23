@@ -15,6 +15,11 @@ stage=$(mktemp -d "$PWD/build/stage.XXXXXXXX")
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/UI"
 cp Resources/Info.plist "$app/Contents/"
+if [[ ${1:-} == --language ]]; then
+    case "${2:-}" in zh-Hans|en|ja) ;; *) echo 'Expected zh-Hans, en or ja' >&2; exit 2 ;; esac
+    /usr/libexec/PlistBuddy -c "Set :VTDefaultLanguage ${2%%-*}" "$app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDevelopmentRegion $2" "$app/Contents/Info.plist"
+fi
 cp Resources/AppIcon.icns Core/engine.js "$app/Contents/Resources/"
 cp UI/* "$app/Contents/Resources/UI/"
 if [[ "$name" == VoltideProbe ]]; then

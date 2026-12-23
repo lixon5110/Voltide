@@ -1,6 +1,25 @@
 # Voltideの使い方
 
-[日本語トップ](../README.ja.md) · [简体中文](guide.md) · [English](guide.en.md) · [v0.4.0をダウンロード](https://github.com/lixon5110/Voltide/releases/tag/v0.4.0)
+[日本語トップ](../README.ja.md) · [简体中文](guide.md) · [English](guide.en.md) · [v0.4.1をダウンロード](https://github.com/lixon5110/Voltide/releases/tag/v0.4.1)
+
+## セキュリティ設定を変更せずにインストールする
+
+ダウンロードしたアプリがmacOSにブロックされた場合は、このバージョンをお使いのMacでビルドできます。起動中のVoltideを `⌘Q` で終了し、ソースを確認してから、ターミナルに次の1行を貼り付けてください。
+
+```sh
+(d=$(mktemp -d) && /usr/bin/git -c advice.detachedHead=false clone -q --depth 1 -b v0.4.1 https://github.com/lixon5110/Voltide.git "$d" && /bin/bash "$d/scripts/install-local.sh" ja)
+```
+
+Appleのコマンドラインツールが必要です。インストール画面が表示されたら、完了後にコマンドをもう一度実行してください。ユニバーサル版をビルドし、「アプリケーション」にインストールして起動します。新規インストールで書き込み権限がない場合は `~/Applications` を使用します。`sudo` は不要です。セキュリティ設定は変更せず、充電サービスもインストールしません。
+
+## ダークモードと外観の切り替え
+
+サイドバー下部の外観アイコン、または `⌘,` で開く設定から「自動」「ライト」「ダーク」を選べます。メニューバーのポップオーバーとウインドウの外観は連動し、グラフのカーソル位置は変わりません。「透明度を下げる」「コントラストを上げる」「視差効果を減らす」にも対応しています。
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/ja-settings-dark.png">
+  <img src="images/ja-settings.png" width="860" alt="自動、ライト、ダークのプレビュー">
+</picture></p>
 
 ## 最初の設定
 
@@ -29,7 +48,7 @@
 
 リアルタイムCSVの `adapter_milliamps` はアダプタの電流です。`system_watts_estimated` が1なら消費電力は推定値です。`continuous` が1なら前回の測定値と連続しています。先頭行と、スリープや欠測の直後は0です。欠測区間は電力量に含めません。
 
-<img src="images/ja-power-cursor.png" width="880" alt="時刻ごとの測定値と充電量、放電量の表示例">
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/ja-power-cursor-dark.png"><img src="images/ja-power-cursor.png" width="880" alt="時刻ごとの測定値と充電量、放電量の表示例"></picture>
 
 - 「ポップオーバー」で電力の流れ、数値、アニメーションを選択できます。「視差効果を減らす」に対応しています。macOS 26ではLiquid Glass、それ以前はシステムの半透明素材を使用します。
 - 歯車または `⌘,` で設定を開き、通知を有効にして放電電力のしきい値を選びます。バッテリー駆動時にしきい値以上の状態が2分間続くと通知します。通知の間隔は15分以上です。

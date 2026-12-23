@@ -145,6 +145,7 @@ function scoreArc(rating,small=false) {
       <stop offset="0" stop-color="var(--tone)"/><stop offset="1" stop-color="var(--shine)"/>
     </linearGradient></defs>
     <circle cx="54" cy="54" r="48" stroke="var(--subtle)"/>
+    ${small?'':'<circle class="scoreTicks" cx="54" cy="54" r="39" stroke="var(--tick)" stroke-width="3" stroke-dasharray="1 11.252" transform="rotate(-90 54 54)"/>'}
     <circle class="scoreInk" cx="54" cy="54" r="48" transform="rotate(-90 54 54)"
       stroke="url(#${mark})" stroke-dasharray="${length}" stroke-linecap="${rating.value?'round':'butt'}"
       style="stroke-dashoffset:${offset}"/>
@@ -284,12 +285,29 @@ function alertSettings() {
     ${p.notifications?row('battery-low',t('lowBattery'),'',select('low',p.low,[10,15,20,25,30,35,40].map(v=>[v,v+'%']),t('lowBattery'))):''}
   </section>`;
 }
+// Small versions of Voltide's power graph show the actual palettes. These
+// static illustrations never start a second sampling or rendering loop.
+function appearanceChoices(value){
+  const sample=scheme=>`<svg class="sample-${scheme}" viewBox="0 0 72 42" aria-hidden="true">
+    <rect width="72" height="42" rx="7" fill="var(--miniBase)"/>
+    <rect x="3" y="3" width="14" height="36" rx="4" fill="var(--miniRail)"/>
+    <path d="M7 10h6M7 15h6M7 20h4" stroke="var(--miniRule)" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="20" y="3" width="49" height="36" rx="4" fill="var(--miniCard)"/>
+    <path d="M25 10h11" stroke="var(--miniRule)" stroke-width="2" stroke-linecap="round"/>
+    <path d="M24 28l6-3 6 2 7-10 5 6 7-3 4 2 6-6" fill="none" stroke="var(--miniTrace)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+  return `<div class="appearanceChoices" role="group" aria-label="${t('appearance')}">
+    ${appearances.map(v=>`<button ${attr('appearance',v)} aria-pressed="${v===value}">
+      <span>${v==='auto'?sample('light')+sample('dark'):sample(v)}</span>${t(v)}
+    </button>`).join('')}
+  </div>`;
+}
 function settings() {
   const {host,prefs:p}=state;
   const lang=t('language'), launch=t('launchAtLogin');
   const hist=t('saveHistory');
   return `<section class="card rows">${caption(t('general'))}
-    ${row('sun',t('appearance'),'',seg('appearance',p.appearance,[['auto',t('auto')],['light',t('light')],['dark',t('dark')]],t('appearance')))}
+    ${row('sun',t('appearance'),'',appearanceChoices(p.appearance))}
     ${row('panels-top-left',lang,'',select('language',p.language,[['auto',t('followSystem')],['zh','简体中文'],['en','English'],['ja','日本語']],lang))}
     ${motionRow()}
     ${row('',t('showApps'),t('appsInfo'),toggle('showApps',t('showApps'),p.showApps))}

@@ -40,7 +40,7 @@ function diagram(b,mini,dashboard=false) {
     const large=!mini && height>=85;
     const title=large?srcName[kind]:'';
     const dy=foot?(large?15:8):title?9:0;
-    return `<g class="terminal ${kind} ${extra}"><path d="${shape}" class="socket"/>${flowIcon(kind,mid,y-dy,mini?(kind==='cable'?16:20):(large?26:20))}
+    return `<g class="terminal ${kind} ${extra}"><path d="${shape}" class="socket" fill="url(#socket)"/>${flowIcon(kind,mid,y-dy,mini?(kind==='cable'?16:20):(large?26:20))}
       ${title?text(mid,y+(foot?5:12),title,'sourceTitle'):''}${foot?text(mid,y+(large?22:9),foot,foot.length>=8?'terminalValue long':'terminalValue'):''}</g>`;
   }
   function ribbon(a,b,c,d,kind,value,sub='') {
@@ -78,10 +78,13 @@ function diagram(b,mini,dashboard=false) {
       mini?unitV(b.voltage)+'   '+signedAmps(b.current):def;
     paths+=ribbon(0,h,0,h,cell?'out':'system',actual,note);
   }
+  const terminal=`<linearGradient id="socket" x2="0" y2="1">
+    <stop stop-color="var(--terminal-top)"/><stop offset="1" stop-color="var(--terminal-base)"/>
+  </linearGradient>`;
   const gradient=(key)=>`<linearGradient id="tint-${key}"><stop class="start"/><stop offset="1" class="finish ${key}"/></linearGradient>
-    <linearGradient id="wave-${key}" class="wave ${key}"><stop stop-opacity="0"/><stop offset=".55" stop-opacity=".27"/><stop offset="1" stop-opacity="0"/></linearGradient>`;
+    <linearGradient id="wave-${key}" class="wave ${key}"><stop stop-opacity="0"/><stop offset=".66" stop-opacity=".19"/><stop offset=".8" stop-opacity=".23"/><stop offset="1" stop-opacity="0"/></linearGradient>`;
   return `<svg class="flowArt ${mode}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${html(label)}">
-    <title>${html(label)}</title><defs>${gradient('system')}${gradient('in')}${gradient('out')}</defs>${paths}</svg>`;
+    <title>${html(label)}</title><defs>${terminal}${gradient('system')}${gradient('in')}${gradient('out')}</defs>${paths}</svg>`;
 }
 function flowBox(mini=false,openWindow=panel) {
   return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(openWindow?'window':'go','power')} title="${t('openPower')}" aria-label="${t('openPower')}">${diagram(state.b,mini,view==='overview'&&!panel)}</button>`;

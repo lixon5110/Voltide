@@ -1,6 +1,25 @@
 # Using Voltide
 
-[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.4.0](https://github.com/lixon5110/Voltide/releases/tag/v0.4.0)
+[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.4.1](https://github.com/lixon5110/Voltide/releases/tag/v0.4.1)
+
+## Install locally without a security exception
+
+If macOS blocks the downloaded app, you can build this release on your Mac. Quit any running copy with `⌘Q`. Once you trust the source, paste this line into Terminal.
+
+```sh
+(d=$(mktemp -d) && /usr/bin/git -c advice.detachedHead=false clone -q --depth 1 -b v0.4.1 https://github.com/lixon5110/Voltide.git "$d" && /bin/bash "$d/scripts/install-local.sh" en)
+```
+
+Requires Apple Command Line Tools. If prompted, install the tools and repeat the command. It builds the universal app, installs it in Applications and launches it. New installs use `~/Applications` if the shared folder is read-only. It needs no `sudo`, leaves security settings unchanged and skips the optional charging service.
+
+## Dark mode and appearance
+
+Use the appearance icon at the bottom of the sidebar or press `⌘,` to choose Auto, Light or Dark. Both windows change together and the graph cursor stays in place. Voltide respects Reduce Transparency, Increase Contrast and Reduce Motion.
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/en-settings-dark.png">
+  <img src="images/en-settings.png" width="860" alt="Settings with Auto, Light and Dark previews">
+</picture></p>
 
 ## First launch
 
@@ -29,7 +48,7 @@ Open **Power Monitor** with `⌘6`. Choose 1, 5 or 30 minutes. The orange dashed
 
 Live CSV adds `adapter_milliamps` for adapter current. A 1 in `system_watts_estimated` marks an estimate. A 1 in `continuous` indicates a link to the previous sample. The first row and the first readings after sleep or a gap have a 0. Missing values and gaps are excluded from energy calculations.
 
-<img src="images/en-power-cursor.png" width="880" alt="Sample power history with a time cursor and energy totals">
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/en-power-cursor-dark.png"><img src="images/en-power-cursor.png" width="880" alt="Sample power history with a time cursor and energy totals"></picture>
 
 - In **Popover**, choose flow, numbers and motion effects. Reduce Motion is respected. macOS 26 uses native Liquid Glass. Earlier systems use system materials.
 - Open Settings with the gear or `⌘,`. Enable notifications and select a sustained discharge threshold. Alerts require two minutes at or above the threshold on battery and are spaced at least 15 minutes apart.

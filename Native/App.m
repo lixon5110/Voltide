@@ -80,6 +80,8 @@ static NSView *glassPanel(NSRect rect, NSView *child, BOOL popover) {
 }
 @end
 
+static void *VTAppearanceContext = &VTAppearanceContext;
+
 @interface Voltide : NSObject <NSApplicationDelegate,NSWindowDelegate,NSPopoverDelegate,WKNavigationDelegate,WKScriptMessageHandler,UNUserNotificationCenterDelegate>
 @property (strong) NSWindow *window;
 @property (strong) NSStatusItem *item;
@@ -128,7 +130,50 @@ static void powerChanged(void *ref) {
 
 #define LANG(cn,en,ja) VTText(self.language,@cn,@en,@ja)
 
+// The panel can inherit the menu bar's material rather than the active
+// window's. Resolve both from the application, even with the window closed.
+- (NSDictionary *)displayOptions {
+    NSWorkspace *ws = NSWorkspace.sharedWorkspace;
+    NSAppearanceName best = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:
+        @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return @{@"dark":@([best isEqual:NSAppearanceNameDarkAqua]),
+             @"solid":@(ws.accessibilityDisplayShouldReduceTransparency),
+             @"contrast":@(ws.accessibilityDisplayShouldIncreaseContrast)};
+}
+
+- (void)syncDisplay:(NSNotification *)note {
+    self.popover.appearance = NSApp.effectiveAppearance;
+    NSDictionary *arguments = @{@"options":[self displayOptions]};
+    void (^update)(WKWebView *) = ^(WKWebView *view) {
+        [view callAsyncJavaScript:@"VoltideUI.display(options)" arguments:arguments inFrame:nil
+                  inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    };
+    if (self.mainReady) update(self.main);
+    if (self.quickReady) update(self.quick);
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object
+                       change:(NSDictionary *)change context:(void *)context {
+    if (context == VTAppearanceContext) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (!self.quitting) [self syncDisplay:nil]; });
+        return;
+    }
+    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
+- (void)setColorScheme:(NSString *)scheme {
+    NSAppearanceName name = [scheme isEqual:@"dark"] ? NSAppearanceNameDarkAqua :
+        [scheme isEqual:@"light"] ? NSAppearanceNameAqua : nil;
+    if (name ? [NSApp.appearance.name isEqual:name] : NSApp.appearance == nil) return;
+    NSApp.appearance = name ? [NSAppearance appearanceNamed:name] : nil;
+}
+
 - (void)applicationWillFinishLaunching:(NSNotification *)note {
+#ifndef VT_UI_TEST
+    // Use the previous explicit choice for the very first window frame.
+    // The engine's persisted preferences take over at the first sample.
+    [self setColorScheme:[NSUserDefaults.standardUserDefaults stringForKey:@"VTLastAppearance"]];
+#endif
     NSAppleEventDescriptor *event = NSAppleEventManager.sharedAppleEventManager.currentAppleEvent;
     self.loginLaunch = event.eventID == kAEOpenApplication &&
         ([event paramDescriptorForKeyword:keyAELaunchedAsLogInItem] != nil ||
@@ -154,6 +199,8 @@ static void powerChanged(void *ref) {
     NSNotificationCenter *ws = NSWorkspace.sharedWorkspace.notificationCenter;
     [ws addObserver:self selector:@selector(willSleep:) name:NSWorkspaceWillSleepNotification object:nil];
     [ws addObserver:self selector:@selector(didWake:) name:NSWorkspaceDidWakeNotification object:nil];
+    [ws addObserver:self selector:@selector(syncDisplay:) name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
+    [NSApp addObserver:self forKeyPath:@"effectiveAppearance" options:0 context:VTAppearanceContext];
 
 #ifdef VT_UI_TEST
     [self open:@"overview"];
@@ -302,8 +349,9 @@ static void powerChanged(void *ref) {
 #ifdef VT_UI_TEST
     NSLog(@"WebKit content backing: %@",clear ? @"transparent" : @"opaque fallback");
 #endif
-    NSString *boot = [NSString stringWithFormat:@"window.voltidePanel=%@;window.voltideNative=%@;",
-                      panel ? @"true" : @"false", clear ? @"true" : @"false"];
+    NSString *boot = [NSString stringWithFormat:@"window.voltidePanel=%@;window.voltideNative=%@;"
+        "if(window.voltideNative)document.documentElement?.classList.add('nativeBoot');",
+        panel ? @"true" : @"false", clear ? @"true" : @"false"];
     [controller addUserScript:[[WKUserScript alloc] initWithSource:boot
                                       injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
     config.userContentController = controller;
@@ -407,6 +455,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     if (self.popover.shown) { [self.popover close]; return; }
     if (!self.popover) {
         self.popover = [NSPopover new];
+        self.popover.appearance = NSApp.effectiveAppearance;
         self.popover.delegate = self;
         self.popover.behavior = NSPopoverBehaviorTransient;
         self.quick = [self makeView:YES];
@@ -428,6 +477,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 - (void)present:(WKWebView *)web ack:(NSDictionary *)ack {
     if (!web || !self.model || (web == self.main && !self.mainReady) || (web==self.quick && !self.quickReady)) return;
     NSMutableDictionary *meta = [ack mutableCopy];
+    meta[@"display"] = [self displayOptions];
     if (web==self.main && self.pendingPage) {
         meta[@"page"] = self.pendingPage;
         self.pendingPage = nil;
@@ -471,9 +521,14 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     [self updateMeterText];
     [self updateMeterTimer];
     NSString *scheme = self.model[@"prefs"][@"appearance"];
-    NSAppearanceName name = [scheme isEqual:@"dark"] ? NSAppearanceNameDarkAqua :
-        [scheme isEqual:@"light"] ? NSAppearanceNameAqua : nil;
-    NSApp.appearance = name ? [NSAppearance appearanceNamed:name] : nil;
+    [self setColorScheme:scheme];
+#ifndef VT_UI_TEST
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *cache = [defaults stringForKey:@"VTLastAppearance"];
+    if (!scheme || [scheme isEqual:@"auto"]) {
+        if (cache) [defaults removeObjectForKey:@"VTLastAppearance"];
+    } else if (![cache isEqual:scheme]) [defaults setObject:scheme forKey:@"VTLastAppearance"];
+#endif
 }
 
 - (void)updateMeterText {
@@ -894,6 +949,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    [NSApp removeObserver:self forKeyPath:@"effectiveAppearance" context:VTAppearanceContext];
     [self.timer invalidate];
     [self.meterTimer invalidate];
     if (self.powerSource) {
