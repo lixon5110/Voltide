@@ -98,7 +98,7 @@ static NSView *glassPanel(NSRect rect, NSView *child, BOOL popover) {
 @property (strong) VTActivity *activity;
 @property (copy) NSString *currentPage;
 @property BOOL controlOpen;
-@property BOOL reading, screensAsleep;
+@property BOOL reading, screensAsleep, retryPending;
 @property NSUInteger meterEpoch;
 @property (strong) VTRuntime *runtime;
 @property (strong) dispatch_queue_t queue;
@@ -218,9 +218,29 @@ static void powerChanged(void *ref) {
 
 - (void)applyModel:(NSDictionary *)model {
     VTLanguage previous = self.language;
+    NSDictionary *before = self.model[@"b"], *after = model[@"b"];
     self.model = model;
+    // A reading queued on the old power source cannot describe the new
+    // source. Use the full snapshot until a new live reading arrives.
+    if (before && ([before[@"present"] boolValue] != [after[@"present"] boolValue] ||
+                   [before[@"plugged"] boolValue] != [after[@"plugged"] boolValue])) {
+        [self resetMeterSource];
+        if (![after[@"present"] boolValue]) [self.trace interrupt];
+        else [self readMeter];
+    }
     if (previous != self.language) [self buildMenu];
     if (![model[@"prefs"][@"showApps"] boolValue]) [self.activity clear];
+#ifndef VT_UI_TEST
+    // A normal policy poll is 15 s apart. Retry a missing level promptly,
+    // without blocking the app or creating a second repeating timer.
+    if ([model[@"b"][@"checking"] boolValue] && !self.retryPending && !self.screensAsleep && !self.quitting) {
+        self.retryPending = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            self.retryPending = NO;
+            if (!self.screensAsleep && [self.model[@"b"][@"checking"] boolValue]) [self sample];
+        });
+    }
+#endif
 }
 
 - (void)buildMenu {
@@ -236,9 +256,9 @@ static void powerChanged(void *ref) {
     NSMenu *view = [[NSMenu alloc] initWithTitle:LANG("显示","View","表示")];
     [bar addItemWithTitle:view.title action:nil keyEquivalent:@""].submenu = view;
     NSArray *titles = self.language == VTJapanese ?
-        @[@"ダッシュボード",@"充電管理",@"履歴データ",@"充電スケジュール",@"バッテリーの調整",@"電力モニター",@"スリープ",@"クイック操作",@"ポップオーバー"] :
-        self.language == VTChinese ? @[@"仪表盘",@"充电控制",@"历史数据",@"充电计划",@"电池校准",@"功率监控",@"睡眠行为",@"快捷操作",@"菜单小窗"] :
-        @[@"Dashboard",@"Charge Control",@"History",@"Schedule",@"Calibration",@"Power Monitor",@"Sleep Behavior",@"Shortcuts",@"Popover"];
+        @[@"ダッシュボード",@"充電管理",@"状態と履歴",@"充電スケジュール",@"バッテリーの調整",@"電力モニター",@"スリープ",@"クイック操作",@"ポップオーバー"] :
+        self.language == VTChinese ? @[@"仪表盘",@"充电控制",@"健康与历史",@"充电计划",@"电池校准",@"功率监控",@"睡眠行为",@"快捷操作",@"菜单小窗"] :
+        @[@"Dashboard",@"Charge Control",@"Health & History",@"Schedule",@"Calibration",@"Power Monitor",@"Sleep Behavior",@"Shortcuts",@"Popover"];
     for (NSInteger i=0; i<(NSInteger)titles.count; i++) {
         NSMenuItem *item = [view addItemWithTitle:titles[i] action:@selector(selectPage:)
                                    keyEquivalent:[@(i+1) stringValue]];
@@ -256,7 +276,12 @@ static void powerChanged(void *ref) {
 }
 
 - (void)settings:(id)sender { [self open:@"settings"]; }
-- (void)refresh:(id)sender { [self sample]; }
+- (void)refresh:(id)sender {
+    if (self.quitting || self.installing) return;
+    [self resetMeterSource];
+    [self readMeter];
+    [self submit:@{@"type":@"refresh"} from:nil];
+}
 - (void)selectPage:(NSMenuItem *)sender {
     NSArray *pages = @[@"overview",@"control",@"health",@"tasks",@"calibrate",@"power",@"sleep",@"shortcuts",@"popover"];
     if (sender.tag >= 0 && sender.tag < (NSInteger)pages.count) [self open:pages[sender.tag]];
@@ -408,7 +433,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         self.pendingPage = nil;
     }
     NSDictionary *model = self.model;
-    if (self.live) {
+    if (self.live && [model[@"b"][@"present"] boolValue]) {
         NSMutableDictionary *b = [self.model[@"b"] mutableCopy];
         [b addEntriesFromDictionary:self.live];
         NSMutableDictionary *updated = [self.model mutableCopy];
@@ -479,6 +504,12 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
 
 - (void)meterFired:(NSTimer *)timer { [self readMeter]; }
 
+- (void)resetMeterSource {
+    self.meterEpoch++;
+    self.live = nil;
+    if (self.meterQueue) dispatch_async(self.meterQueue, ^{ [self.meter invalidate]; });
+}
+
 - (void)readMeter {
 #ifndef VT_UI_TEST
     if (self.screensAsleep || self.quitting || self.reading || !self.meterQueue) return;
@@ -493,12 +524,16 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
                 if (self.quitting || self.screensAsleep) return;
                 if (epoch != self.meterEpoch) { [self readMeter]; return; }
                 if (!next) { [self.trace interrupt]; return; }
+                BOOL restored = [next[@"voltage"] isKindOfClass:NSNumber.class] &&
+                    ![self.live[@"voltage"] isKindOfClass:NSNumber.class];
                 BOOL changed = ![next isEqual:self.live];
                 self.live = next;
+                if (restored && self.model && ![self.model[@"b"][@"ready"] boolValue]) [self sample];
                 if (changed) [self updateMeterText];
                 NSArray *point = [self.trace append:next
                     time:(long long)(NSDate.date.timeIntervalSince1970 * 1000)
                     interval:(NSInteger)self.meterTimer.timeInterval];
+                if (![self.model[@"b"][@"present"] boolValue]) return;
                 if (self.controlOpen && self.mainReady && self.window.isVisible && !self.window.isMiniaturized && !NSApp.hidden) {
                     BOOL dashboard = [self.currentPage isEqual:@"overview"];
                     if (dashboard && [self.model[@"prefs"][@"showApps"] boolValue])
@@ -527,15 +562,15 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     [self.trace interrupt];
     [self suspendActivity];
     self.screensAsleep = YES;
-    self.meterEpoch++;
+    [self resetMeterSource];
     [self.meterTimer invalidate];
     self.meterTimer = nil;
-    self.live = nil;
 }
 - (void)screensOn:(NSNotification *)note {
     self.screensAsleep = NO;
     [self updateMeterTimer];
     [self readMeter];
+    if ([self.model[@"b"][@"checking"] boolValue]) [self sample];
 }
 
 - (void)timerFired:(NSTimer *)timer { [self sample]; }
@@ -799,7 +834,7 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
         BOOL installed = [[self hostData][@"installed"] boolValue];
         NSDictionary *controls = [self.model[@"c"] isKindOfClass:NSDictionary.class] ? self.model[@"c"] : nil;
         if (sender != self.main || installed == add || ![self.device[@"silicon"] boolValue] ||
-            (add && (![VTService() isEqual:@"missing"] || ![self.model[@"b"][@"present"] boolValue])) ||
+            (add && (![VTService() isEqual:@"missing"] || ![self.model[@"b"][@"ready"] boolValue])) ||
             (!add && [controls[@"calibrating"] boolValue])) { reject(@"unavailable"); return; }
         if (add) {
             for (NSRunningApplication *app in NSWorkspace.sharedWorkspace.runningApplications) {
@@ -838,6 +873,10 @@ decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSArray *allowed = @[@"refresh",@"pref",@"erase",@"limit",@"once",@"delta",@"drain",
                          @"idle",@"beforeSleep",@"calibration"];
     if (![allowed containsObject:type]) { reject(@"invalid"); return; }
+    if ([type isEqual:@"refresh"]) {
+        [self resetMeterSource];
+        [self readMeter];
+    }
     [self submit:action from:sender];
 }
 

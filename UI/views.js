@@ -1,11 +1,11 @@
 'use strict';
-function connected() {return state.c && state.b.present;}
+function connected() {return state.c && state.b.ready;}
 function free() {return connected() && !state.hold && !state.drain && !state.c.calibrating && state.c.adapterOn!==false;}
 const sourceName=()=>state.service==='managed'?t('managed'):t('external');
 const modeName=m=>({legacy:t('directMode'),native:t('nativeMode'),adapter:t('adapterMode'),firmware:t('firmwareMode')}[m]||dash);
 function connectionButton() {
   const {b,c}=state;
-  const kind = !b.present?t('noBattery'):c?c.systemTopUp?t('macTopUpShort'):c.pending?t('pending'):(c.limit<100?t('activeLimit'):t('serviceOnline')):t('monitor');
+  const kind = !b.ready?batteryNotice(true):c?c.systemTopUp?t('macTopUpShort'):c.pending?t('pending'):(c.limit<100?t('activeLimit'):t('serviceOnline')):t('monitor');
   return `<button class="connection" ${attr('go','settings')} title="${html(connected()?c.version+'  '+modeName(c.mode):why(state.connection))}">${kind}${icon('chevron-right',13)}</button>`;
 }
 function quickButton(act,label,sign=null,value=null,disabled=false) {
@@ -14,7 +14,7 @@ function quickButton(act,label,sign=null,value=null,disabled=false) {
 }
 function actions() {
   const {c,b,drain,hold}=state;
-  if(!b.present) return quickButton('refresh',t('retry'));
+  if(!b.ready) return quickButton('refresh',t('retry'));
   if(!c) {
     const alerts=quickButton(panel?'window':'alerts',t('alerts'),null,'settings');
     if(!panel) return alerts;
@@ -43,13 +43,15 @@ function meterCenter(percent,limit) {
 function levelMeter() {
   const {c,b}=state;
   const available=connected() && free() && targets().length>1;
-  const fill=(!b.present?'off':b.plugged?b.charging||channelType(b)==='merge'?'charge':'hold':'battery');
-  const readout=b.present?b.percent+'%':'—';
+  const fill=(!b.ready?'off':b.plugged?b.charging||channelType(b)==='merge'?'charge':'hold':'battery');
+  const readout=val(b.percent,'%');
   const desc=status()[1]+' '+readout;
-  return `<div class="levelMeter ${fill}" title="${html(desc+(available?'  '+t('dragMarker'):''))}" style="--pct:${b.present?b.percent:0}%;--limit:${c?c.limit:100}%;--mid:${meterCenter(b.percent,c?.limit)}%">
-    <div class="levelTrack" role="meter" aria-label="${html(status()[1])}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.present?b.percent:0}" aria-valuetext="${html(desc)}">
-      <div class="levelFill"><div class="levelSymbol"${!panel&&b.percent<7?' hidden':''}>${meterMark(b)}${panel?`<span class="percent">${readout}</span>`:''}</div></div>
-      ${panel&&(!b.present||b.percent<23)?`<span class="outsideLevel">${readout}</span>`:''}
+  const semantics=b.ready?`role="meter" aria-label="${html(status()[1])}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.percent}" aria-valuetext="${html(desc)}"`:
+    `role="img" aria-label="${html(batteryNotice())}"`;
+  return `<div class="levelMeter ${fill}" title="${html(desc+(available?'  '+t('dragMarker'):''))}" style="--pct:${b.percent??0}%;--limit:${c?c.limit:100}%;--mid:${b.ready?meterCenter(b.percent,c?.limit):50}%">
+    <div class="levelTrack" ${semantics}>
+      <div class="levelFill"><div class="levelSymbol"${!b.ready||(!panel&&b.percent<7)?' hidden':''}>${meterMark(b)}${panel?`<span class="percent">${readout}</span>`:''}</div></div>
+      ${panel&&(!b.ready||b.percent<23)?`<span class="outsideLevel">${b.ready?readout:batteryNotice(true)}</span>`:''}
     </div>
     ${connected()?`<span class="limitMark"></span>
       <input id="meterLimit" aria-label="${t('chargeLimit')}" aria-valuetext="${c.limit}%" type="range" min="0" max="100" step="1" value="${c.limit}" ${available?'':'disabled'}>`:''}
@@ -89,10 +91,10 @@ function slider() {
     <div class="presets">${choices.map(n=>`<button ${attr('limit',n)} aria-pressed="${n===v}" ${inactive?'disabled':''}>${n}%</button>`).join('')}</div></div>`;
 }
 function setupCard() {
-  const installable=state.service==='missing'&&state.b.present;
+  const installable=state.service==='missing'&&state.b.ready;
   const action=panel?'window':(installable?'install':'go');
   return `<section class="card setup">${caption(t('chargeControl'),'sliders-horizontal')}
-    <p>${state.b.present?why(state.connection):why('noBattery')}</p>
+    <p>${state.b.ready?why(state.connection):batteryNotice()}</p>
     <div class="actions">${button(action,installable?t('installShort'):t('viewSettings'),installable?'download':'settings','primary','settings')}
     ${button('batterySettings',t('systemSettings'),'external-link','subtle')}</div></section>`;
 }
@@ -131,6 +133,66 @@ function charging() {
     </section>
     <p class="footnote">${icon('info',15)}${t('conflictHelp')}</p>`;
 }
+function scoreArc(rating,small=false) {
+  // Use an absolute circumference for older WKWebView versions that
+  // apply pathLength inconsistently to SVG circles.
+  const length=2*Math.PI*48;
+  const offset=length*(1-(rating.value??0)/100);
+  const mark=small?'miniScoreInk':'scoreInk';
+  return `<svg class="scoreArc" viewBox="0 0 108 108" aria-hidden="true">
+    <defs><linearGradient id="${mark}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="var(--tone)"/><stop offset="1" stop-color="var(--shine)"/>
+    </linearGradient></defs>
+    <circle cx="54" cy="54" r="48" stroke="var(--subtle)"/>
+    <circle class="scoreInk" cx="54" cy="54" r="48" transform="rotate(-90 54 54)"
+      stroke="url(#${mark})" stroke-dasharray="${length}" stroke-linecap="${rating.value?'round':'butt'}"
+      style="stroke-dashoffset:${offset}"/>
+  </svg>`;
+}
+function scoreLink(b) {
+  const {rating:r}=b;
+  const label=`${t('scoreTitle')} · ${r.value==null?t('score.unknown'):r.value+' / 100'}`;
+  return `<button type="button" class="scoreLink score-${r.band}" ${attr('go','health')}
+    aria-label="${label}" title="${label}">${scoreArc(r,true)}<b>${val(r.value)}</b>${icon('chevron-right',12)}</button>`;
+}
+function scoreCard(b) {
+  const {rating:r}=b;
+  const service=['check','replace'].includes(b.condition);
+  const notes=[];
+  if(service)notes.push(t('scoreService'));
+  if(!b.present)notes.push(batteryNotice());
+  else if(r.value==null)notes.push(t('scoreMissing'));
+  else {
+    if(r.penalty==null)notes.push(t('scoreNoCycles'));
+    if(!b.condition)notes.push(t('scoreNoCondition'));
+  }
+  const details=[[t('scoreCapacity'),val(b.health,'%')],
+    [t('scoreCycles'),val(b.cycles)+' <small>/ '+val(b.cycleLimit)+'</small>'],
+    [t('scoreCondition'),b.condition?t('condition.'+b.condition):dash]];
+  return `<section class="card scoreCard score-${r.band}" aria-label="${t('scoreTitle')}">
+    <div class="scoreRing" aria-label="${t('scoreTitle')} ${val(r.value)} / 100" role="img">
+      ${scoreArc(r)}<b class="scoreNumber">${val(r.value)}</b><span>/ 100</span>
+    </div>
+    <div class="scoreBody">
+      <div class="scoreHead"><h2>${t('scoreTitle')}</h2><strong>${t('score.'+r.band)}</strong>
+        ${button('scoreInfo',t('scoreRules'),'info','subtle')}</div>
+      <dl>${details.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+      ${notes.length?`<p class="note ${service?'serviceNote':''}">${notes.join(' ')}</p>`:''}
+    </div>
+  </section>`;
+}
+function scoreInfo(b) {
+  const {rating:r}=b;
+  const items=[
+    ['scoreCapacity',val(b.health,'%'),'scoreBaseRule'],
+    ['scorePenalty',r.penalty==null?t('scoreSkip'):r.penalty?'−'+r.penalty:'0','scoreCycleRule'],
+    ['scoreCap',b.condition?val(r.ceiling):t('scoreSkip'),'scoreCapRule'],
+    ['scoreTitle',r.value==null?dash:r.value+' / 100','scoreBands']
+  ];
+  return `<div class="scoring"><p class="dialogText">${t('scoreMethod')}</p>
+    ${items.map(([key,value,rule])=>`<div><h3>${t(key)}<b>${value}</b></h3>
+      <p class="note">${t(rule)}</p></div>`).join('')}</div>`;
+}
 function health() {
   const {b}=state;
   const facts=[
@@ -147,9 +209,9 @@ function health() {
     [t('ratedPower'),val(b.adapter,' W')],
     [t('inputPower'),liveValue('input')]
   ];
-  return chart(true)+`<section class="card rows">${caption(t('batteryDetails'),'activity',
+  return scoreCard(b)+chart(true)+`<section class="card rows">${caption(t('batteryDetails'),'activity',
     button('export',t('exportCSV'),'download','subtle',null,!state.history.length))}
-    <div class="facts"><div class="healthRing" style="--health:${b.health||0}%"><div><b>${val(b.health,'%')}</b><span>${t('estimatedHealth')}</span></div></div>
+    <div class="facts">
     <dl>${facts.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></div>
     <p class="note">${t('healthNote')}</p>
   </section>`;
@@ -199,10 +261,10 @@ function calibration() {
 }
 function serviceInfo() {
   const {c,b,service,connection}=state;
-  const message=connected()?'batt '+html(c.version)+'  '+modeName(c.mode)+' ('+sourceName()+')':b.present?why(connection):why('noBattery');
+  const message=connected()?'batt '+html(c.version)+'  '+modeName(c.mode)+' ('+sourceName()+')':b.ready?why(connection):batteryNotice();
   const managed=service==='managed'||service==='offline'||state.host.installed;
   const right = managed ? button('uninstall',t('removeService'),'trash-2','danger quiet',null,!!c?.calibrating):
-    service==='missing'&&b.present?button('install',t('install'),'download','primary'):
+    service==='missing'&&b.ready?button('install',t('install'),'download','primary'):
       button('refresh',t('retry'),'refresh-cw','outline');
   return `<section class="card rows">${caption(t('service'))}
     ${row('shield-check',connected()?t('controlConnected'):t('monitorMode'),message,right)}

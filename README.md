@@ -4,11 +4,11 @@
 <p align="center">Mac 菜单栏里的电池功率表。实时看电压、充放电瓦数和电力流向。</p>
 
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="下载 Apple 芯片版 ARM64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="下载 Apple 芯片版 ARM64 DMG"></a>
   &nbsp;
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="下载 Intel 版 x86_64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="下载 Intel 版 x86_64 DMG"></a>
 </p>
-<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-universal.dmg">通用版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-preview.html">离线交互预览</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.3.0">v0.3.0 测试版</a></p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.dmg">通用版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-preview.html">离线交互预览</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.0">v0.4.0 测试版</a></p>
 
 <p align="center">
   <picture>
@@ -23,15 +23,15 @@
 
 | 关于本机 | 架构 | 安装包 | 压缩包 |
 | --- | --- | --- | --- |
-| Apple 芯片（如 M1、M2、M3、M4） | ARM64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-arm64.zip) |
-| Intel 处理器 | x86_64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-intel-x86_64.zip) |
-| 不确定，或要在两种 Mac 上使用 | 通用 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-zh-Hans-universal.zip) |
+| Apple 芯片（如 M1、M2、M3、M4） | ARM64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-arm64.zip) |
+| Intel 处理器 | x86_64 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-intel-x86_64.zip) |
+| 不确定，或要在两种 Mac 上使用 | 通用 | [下载 DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-zh-Hans-universal.zip) |
 
 在苹果菜单  → 关于本机查看“芯片”或“处理器”。打开 DMG，按箭头把左侧 **Voltide** 拖入右侧的 **应用程序**，等拷贝完成后从“应用程序”启动。按 `⌘,` 可在“通用 → 语言”里切换语言或手动选择跟随系统。
 
 <p align="center"><img src="docs/images/installer.png" width="530" alt="简体中文版安装示意图，按箭头从左向右拖入应用程序"></p>
 
-> 公开测试版使用 ad hoc 临时签名，尚无 Apple Developer ID 签名和公证。安装前请确认来源并核对 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/SHA256SUMS.txt)。系统拦截时，请先参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，也可以[从源码构建](docs/development.md)。
+> 公开测试版使用 ad hoc 临时签名，尚无 Apple Developer ID 签名和公证。安装前请确认来源并核对 [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/SHA256SUMS.txt)。系统拦截时，请先参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，也可以[从源码构建](docs/development.md)。
 
 ## 从菜单栏看功率
 
@@ -52,9 +52,22 @@
 
 <p align="center"><img src="docs/images/power-cursor.png" width="930" alt="用光标查看功率、平均值、峰值与充放电量"></p>
 
-**历史数据** 提供 6 小时、24 小时和 7 天趋势。设置里可以开启低电量、电量上限和持续高功耗提醒。后者会在仅用电池且放电功率连续 2 分钟达到设定阈值后提醒。仪表盘的应用排名只计算应用主进程的 CPU 使用率，可随时关闭。
+**健康与历史** 提供 6 小时、24 小时和 7 天趋势。设置里可以开启低电量、电量上限和持续高功耗提醒。后者会在仅用电池且放电功率连续 2 分钟达到设定阈值后提醒。仪表盘的应用排名只计算应用主进程的 CPU 使用率，可随时关闭。
 
 macOS 26 的侧栏和小窗使用原生液态玻璃，旧系统使用系统材质。上图与离线预览均使用示例数据，安装图为示意图。离线预览只在浏览器中运行。
+
+## 如何看电池健康评分
+
+点击仪表盘「电池健康」旁的数字，或按 `⌘3` 打开 **健康与历史**。图中的 **95 分** 来自 96% 的容量保留率，循环 126 次、设计循环 1,000 次，扣 1 分。点「评分说明」可核对这台 Mac 的数据和计算方式。
+
+满充容量和设计容量缺一时显示 `—`。缺少循环数据时跳过该项，macOS 的检修提示会限制最高分。分数由 Voltide 在本机估算，检修请以系统提示为准。评分不会改变充电设置。
+
+**0.4.0 电池识别修复** 同时适用于 Apple 芯片和 Intel。刚唤醒时读数不完整，应用会自动重试。电量暂不可用时，仍显示已读到的电压与功率。
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/health-dark.png">
+  <img src="docs/images/health.png" width="860" alt="示例数据，容量保留率 96%，电池健康评分 95 分。下方为 24 小时电压曲线。">
+</picture></p>
 
 ## 可选充电管理
 

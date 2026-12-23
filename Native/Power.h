@@ -11,6 +11,7 @@ id VTParse(NSString *text);
 // Use one instance on its own serial queue. It never contacts a daemon.
 @interface VTLiveMeter : NSObject
 - (NSDictionary *)read;
+- (void)invalidate;
 - (NSDictionary *)electric:(NSDictionary *)properties;
 @end
 
@@ -18,6 +19,9 @@ NSString *VTMenuTitle(NSDictionary *state, NSDictionary *meter);
 NSString *VTMeterTooltip(NSDictionary *state, NSDictionary *meter, VTLanguage language);
 #ifdef VT_RUNTIME_TEST
 NSDictionary *VTTestMeterSource(NSDictionary *raw, NSDictionary *source);
+#endif
+#if defined(VT_RUNTIME_TEST) || defined(VT_UI_TEST)
+NSDictionary *VTTestPower(NSDictionary *registry, NSArray<NSDictionary *> *sources);
 #endif
 
 // Main-thread, bounded, RAM-only samples. No persisted history or controls.

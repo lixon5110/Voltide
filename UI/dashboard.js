@@ -38,13 +38,13 @@ function windowContents(){
       </div>
     </div></main>`;
 }
-function specs(label,mark,facts,more=''){
+function specs(label,mark,facts,more='',action=''){
   return `<section class="spec frost">
-    <h2>${icon(mark,16)}${label}</h2>
+    <div class="specHead"><h2>${icon(mark,16)}${label}</h2>${action}</div>
     <dl>${facts.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>${more}</section>`;
 }
 function capacityText(cap,design){
-  const pct=!design||!cap?dash:Math.min(100,Math.round(100*cap/design))+'%';
+  const pct=!design||!cap||cap>design*1.3?dash:Math.min(100,Math.round(100*cap/design))+'%';
   return `${val(cap,' mAh')}<span class="ratio">${pct}</span>`;
 }
 function specCards(){
@@ -73,7 +73,7 @@ function specCards(){
   ];
   return `<div class="specGrid">
     ${specs(t('batterySpecs'),'zap',column)}
-    ${specs(t('batteryHealth'),'heart',health)}
+    ${specs(t('batteryHealth'),'heart',health,'',scoreLink(b))}
     ${specs(t('adapterSpecs'),'plug-zap',adapter,
       `<p class="ratingNote" title="${t('ratingHelp')}">${b.plugged?t('rating'):t('disconnectedAdapter')}</p>`)}
   </div>`;

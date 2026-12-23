@@ -13,18 +13,21 @@
   const number = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
   const int = (n, min, max) => Number.isInteger(n) && number(n, min, max);
   const clean = (n, min, max) => number(n, min, max) ? n : null;
+  // Older native snapshots boxed some C expressions as integers. Accept
+  // only the exact 0/1 forms, never strings or other truthy values.
+  const flag = value => value === true || value === 1;
   const round = n => Math.round(n * 10) / 10;
   const check = (pass, reason = 'invalid') => { if (!pass) throw new Error(reason); };
 
   // This pure path also runs in an isolated, read-only JSContext on the meter
   // queue. No daemon access, preferences writes, history or rule execution.
   function electric(raw) {
-    const n=raw?.present===false ? {} : raw||{};
+    const n=raw && (raw.present === undefined || flag(raw.present)) ? raw : {};
     const mv=clean(n.millivolts,1000,30000);
     const current=clean(n.instantMilliamps,-50000,50000) ?? clean(n.milliamps,-50000,50000);
     const rawWatts=mv && current!=null ? current*mv/1e6 : null;
     const cents=x=>x==null?null:Math.sign(x)*Math.round((Math.abs(x)+Number.EPSILON)*100)/100;
-    const onAC=n.plugged===true;
+    const onAC=flag(n.plugged);
     const inputMV=onAC?clean(n.inputMillivolts,1000,60000):null;
     const inputMA=onAC?clean(n.inputMilliamps,0,20000):null;
     const fromVI=inputMV && inputMA!=null?clean(inputMV*inputMA/1e6,0.001,400):null;
@@ -60,34 +63,58 @@
     return {voltage,current,watts,input,load,estimatedLoad,inputVoltage,inputCurrent:inputMA,temperature,labels};
   }
 
-  // IOPS gives the user-visible level. The raw cell capacities, if available,
-  // are preferred for estimating health and must not be treated as percentages.
+  // A source can identify the pack before it publishes its charge level.
+  // Ratios always use matched units, never a percent divided by mAh.
+  function chargeRatio(current, max, minMax) {
+    if (!number(current,0,50000) || !number(max,minMax,50000)) return null;
+    return clean(100 * current / max,0,101);
+  }
+  // Local estimate for display only. Never feed the score back into
+  // charge policy or the historical full/design capacity series.
+  function healthRating(health, cycles, cycleLimit, condition) {
+    const penalty = cycles == null || cycleLimit == null ? null :
+      Math.min(10, Math.round(10 * cycles / cycleLimit));
+    const ceiling = { fair:89, poor:69, check:69, replace:49 }[condition] ?? 100;
+    const value = health == null ? null : Math.max(0, Math.min(ceiling, health - (penalty ?? 0)));
+    const band = value == null ? 'unknown' : value >= 90 ? 'excellent' :
+      value >= 80 ? 'good' : value >= 70 ? 'watch' : 'low';
+    return { value, band, penalty, ceiling };
+  }
+  function retainedCapacity(full, design) {
+    // A new pack can slightly exceed design. Suppress mismatched units or
+    // implausible sensor spikes instead of turning every spike into 100%.
+    if (!number(full,101,50000) || !number(design,101,50000) || full > design * 1.3) return null;
+    return Math.min(100, Math.round(100 * full / design));
+  }
   function battery(raw) {
-    const n = raw || {};
-    let percent = clean(n.percent, 0, 100);
-    if (percent == null && number(n.current, 0, 50000) && number(n.max, 1, 50000))
-      percent = clean(100 * n.current / n.max, 0, 101);
-    const capacity = clean(n.rawMax, 100, 50000) ?? clean(n.nominal, 100, 50000)
+    const present = flag(raw?.present);
+    const n = present ? raw : {};
+    const percent = clean(n.percent, 0, 100) ?? chargeRatio(n.current,n.max,1)
+      ?? chargeRatio(n.rawCurrent,n.rawMax,100);
+    const plugged = flag(n.plugged);
+    const capacity = clean(n.rawMax, 101, 50000) ?? clean(n.nominal, 101, 50000)
       ?? clean(n.max, 101, 50000);
-    const design = clean(n.design, 100, 50000);
+    const design = clean(n.design, 101, 50000);
+    const health = retainedCapacity(capacity,design) ?? retainedCapacity(n.sourceMax,n.sourceDesign);
+    const cycles = int(n.cycles,0,50000) ? n.cycles : null;
+    const cycleLimit = int(n.cycleLimit,1,10000) ? n.cycleLimit : null;
+    const condition = ['good','fair','poor','check','replace'].includes(n.condition)?n.condition:null;
     const readings = electric(n);
     return {
-      present: n.present === true && percent != null,
+      present, ready: present && percent != null,
       percent: percent == null ? null : Math.min(100, Math.round(percent)),
-      plugged: n.plugged === true, charging: n.charging === true, full: n.full === true,
-      capacity, design, nominal:clean(n.nominal,100,50000),
-      condition:['good','fair','poor','check','replace'].includes(n.condition)?n.condition:null,
+      plugged, charging: flag(n.charging), full: flag(n.full),
+      capacity, design, nominal:clean(n.nominal,101,50000), condition,
       lowPower:typeof n.lowPower==='boolean'?n.lowPower:null,
-      adapterV:n.plugged && number(n.ratedMV,1000,60000)?n.ratedMV/1000:null,
-      adapterA:n.plugged && number(n.ratedMA,1,20000)?n.ratedMA/1000:null,
+      adapterV:plugged && number(n.ratedMV,1000,60000)?n.ratedMV/1000:null,
+      adapterA:plugged && number(n.ratedMA,1,20000)?n.ratedMA/1000:null,
       remaining: clean(n.rawCurrent, 0, 50000),
-      health: design && capacity ? Math.min(100, Math.round(100 * capacity / design)) : null,
-      cycles: clean(n.cycles, 0, 100000),
+      health, cycles, cycleLimit, rating:healthRating(health,cycles,cycleLimit,condition),
       ...readings,
       drainMinutes: percent > 60 ? 30 : percent > 35 ? 15 : 5,
-      adapter: n.plugged ? clean(n.adapter, 1, 400) : null,
+      adapter: plugged ? clean(n.adapter, 1, 400) : null,
       minutes: clean(n.minutes, 1, 1440),
-      lidClosed: n.lidClosed === true
+      lidClosed: flag(n.lidClosed)
     };
   }
 
@@ -191,10 +218,19 @@
   function create(source, send, save, edition = 'zh') {
     const m = restore(source,edition);
     let previous = null, lastError = null, lastErrorAt = 0, draw = null, warned = -Infinity;
+    let sawBattery = false, missingSince = null;
     let migrate = !!source && source.edition !== m.edition;
     return function step(input) {
       const now = input.now, action = input.action || { type:'tick' };
       const b = battery(input.hardware), service = input.service, prefs = m.prefs;
+      // Let the native host retry a short gap. Retain only evidence of prior
+      // presence. Never carry a percentage, watts or control permission over.
+      sawBattery ||= b.present;
+      if (b.ready) missingSince = null;
+      else if (missingSince == null || now < missingSince || action.type === 'wake' || action.type === 'refresh')
+        missingSince = now;
+      const portable = input.host?.device?.startsWith('MacBook') || input.host?.model?.startsWith('MacBook');
+      b.checking = !b.ready && (sawBattery || !!portable) && now - missingSince < 6000;
       const events = [];
       let c = null, dirty = migrate, error = null, connection = service;
       const activeService = ['managed','external'].includes(service);
@@ -232,7 +268,7 @@
         check(c, 'unconfirmed');
       }
       function idle() {
-        check(c && b.present, 'noControl');
+        check(c && b.ready, 'noControl');
         check(!c.calibrating && !m.hold && !m.drain && c.adapterOn !== false, 'busy');
       }
       function setLimit(n, routine = false) {
@@ -271,7 +307,7 @@
           // A different controller took over. Never undo an unrelated session.
           m.drain = null; dirty = true; return;
         }
-        if (!b.present || b.lidClosed || stopping || now >= m.drain.until || b.percent <= m.drain.target
+        if (!b.ready || b.lidClosed || stopping || now >= m.drain.until || b.percent <= m.drain.target
             || (b.temperature != null && b.temperature >= prefs.threshold)) stopDrain();
       }
       function thermal() {
@@ -279,7 +315,7 @@
         if (hold && c && service === hold.service) {
           if (c.limit !== hold.cap || c.once || c.disabledUntil || c.calibrating || c.mode !== 'legacy') {
             m.hold = null; dirty = true;
-          } else if (action.type === 'quit' || !b.present || !b.plugged || !prefs.heat
+          } else if (action.type === 'quit' || !b.ready || !b.plugged || !prefs.heat
               || b.temperature == null || b.temperature <= prefs.threshold - 3) {
             write('/limit', hold.prior);
             check(c.limit === hold.prior, 'unconfirmed');
@@ -287,7 +323,7 @@
           }
           return;
         }
-        if (stopping || !c || !b.present || !prefs.heat || m.heatOwner !== service || hold || m.drain || c.calibrating
+        if (stopping || !c || !b.ready || !prefs.heat || m.heatOwner !== service || hold || m.drain || c.calibrating
             || c.mode !== 'legacy' || !b.plugged || c.adapterOn === false || c.adapterUntil || c.disabledUntil
             || b.temperature == null || b.temperature < prefs.threshold || b.percent < 20
             || b.percent >= 100 || b.percent - c.delta < 11 || (!c.once && b.percent >= c.limit)) return;
@@ -310,13 +346,13 @@
                 const old = prefs.schedules.find(r => r.id === rule.id);
                 if (!rule.enabled || (!c && old && old.enabled && old.minute === rule.minute
                   && old.days === rule.days && old.limit === rule.limit)) continue;
-                check(c && b.present && (rule.limit === 'full' || accepts(c, rule.limit)), 'unsupported');
+                check(c && b.ready && (rule.limit === 'full' || accepts(c, rule.limit)), 'unsupported');
               }
               m.runs = Object.fromEntries(v.filter(r => m.runs[r.id]).map(r => [r.id, m.runs[r.id]]));
               if (c) m.owner = service;
             }
             if (action.key === 'heat' && v) {
-              check(c?.mode === 'legacy' && b.temperature != null && b.present, 'unsupported');
+              check(c?.mode === 'legacy' && b.temperature != null && b.ready, 'unsupported');
               m.heatOwner = service;
             }
             prefs[action.key] = action.key === 'schedules' ? v.map(rule => ({...rule})) : v;
@@ -357,6 +393,7 @@
             break;
           case 'idle': case 'beforeSleep':
             check(c?.sleep && typeof v === 'boolean', 'unsupported');
+            check(b.ready, 'noControl');
             write(action.type === 'idle' ? '/prevent-idle-sleep' : '/disable-charging-pre-sleep', v);
             check(c[action.type] === v, 'unconfirmed');
             break;
@@ -367,7 +404,10 @@
               check(!c.once && !c.disabledUntil && !c.adapterUntil && !c.systemTopUp && b.plugged && !b.lidClosed && !c.unsafeSleep, 'unavailable');
               check(b.temperature == null || b.temperature < prefs.threshold, 'tooHot');
             } else if (v === 'pause') check(c.calibration.canPause, 'busy');
-            else if (v === 'resume') check(c.calibration.paused, 'busy');
+            else if (v === 'resume') {
+              check(b.ready, 'noControl');
+              check(c.calibration.paused, 'busy');
+            }
             else check(c.calibration.canCancel, 'busy');
             write('/calibration/' + v, null, 'POST');
             check(c.calibration && (v === 'cancel' ? !c.calibrating :
@@ -380,7 +420,7 @@
 
       function routines() {
         if (action.type !== 'tick' && action.type !== 'wake') return;
-        if (!c || !b.present || service !== m.owner) return;
+        if (!c || !b.ready || service !== m.owner) return;
         const date = new Date(now);
         const stamp = [date.getFullYear(), date.getMonth()+1, date.getDate()].join('-');
         const min = date.getHours() * 60 + date.getMinutes();
@@ -438,7 +478,7 @@
       }
       // Discharge notifications are advisory only. Never accumulate stale
       // observations through sleep, a missing sensor or a clock jump.
-      if (!prefs.notifications || !prefs.drawAlert || stopping || !b.present || b.plugged ||
+      if (!prefs.notifications || !prefs.drawAlert || stopping || !b.ready || b.plugged ||
           b.watts == null || -b.watts < prefs.drawAlert || action.type === 'erase' ||
           (action.type === 'pref' && action.key === 'drawAlert')) {
         draw = null;
@@ -452,7 +492,7 @@
           log('highDraw',prefs.drawAlert);
         }
       }
-      if (!stopping && b.present && action.type !== 'erase') {
+      if (!stopping && b.ready && action.type !== 'erase') {
         if (previous?.present) {
           if (b.plugged !== previous.plugged && !m.drain) log(b.plugged ? 'connected' : 'unplugged', null, false);
           if (b.percent <= prefs.low && previous.percent > prefs.low && !b.plugged) log('low', b.percent);
@@ -473,7 +513,7 @@
           }
         }
         previous = b;
-      } else if (!b.present) previous = null;
+      } else if (!b.ready) previous = null;
       try { flush(); } catch (_) { error = 'storage'; }
       return { now, b, c, connection, service, host: input.host || {}, prefs, events, error,
         history: m.history, log: m.log, hold: m.hold, drain: m.drain,

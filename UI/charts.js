@@ -7,10 +7,19 @@ let plotted=[];
 function chart(large=false) {
   const key=large?metric:'level', [field,unit]=series[key];
   const end=state.now, span=range*3600000, start=end-span;
-  const rows = state.history.filter(a=>a[0]>=start && a[0]<=end && Number.isFinite(a[field]));
+  const rows=[],breaks=new Set();
+  let gap=false;
+  for(const row of state.history){
+    if(row[0]<start||row[0]>end)continue;
+    if(!Number.isFinite(row[field])){gap=true;continue;}
+    if(gap)breaks.add(row[0]);
+    rows.push(row);
+    gap=false;
+  }
   const last=rows[rows.length-1], b=state.b;
   const live=key==='level'?b.percent:key==='temp'?b.temperature:b[key];
-  if (rows.length>=2 && state.prefs.record && b.present && live!=null && last[0]<end) {
+  if (rows.length>=2 && state.prefs.record && b.ready && live!=null && last[0]<end) {
+    if(gap)breaks.add(end);
     rows.push([end,b.percent,b.temperature,b.watts,+b.plugged,b.health,b.cycles,b.voltage,b.load,b.input,b.inputVoltage,b.current]);
   }
   const head = large?select('metric',key,Object.keys(series).map(v=>[v,chartName(v)]),t('metric')):
@@ -19,9 +28,9 @@ function chart(large=false) {
     ${seg('range',range,[[6,t('range6h')],[24,t('range24h')],[168,t('range7d')]],t('period'))}</div>`;
   if(rows.length<2 || rows.at(-1)[0]-rows[0][0]<60000) {
     plotted=[];
-    const recording=state.prefs.record && b.present && live!=null;
+    const recording=state.prefs.record && b.ready && live!=null;
     const note=!state.prefs.record?t('historyOff'):
-      !b.present?why('noBattery'):live==null?t('readingAbsent'):
+      !b.ready?batteryNotice():live==null?t('readingAbsent'):
       last?t('firstSample'):t('waitingSample');
     const detail=recording?t('sampleNote'):null;
     return out+`<div class="emptyPlot"><div class="firstReading">
@@ -40,7 +49,7 @@ function chart(large=false) {
   let parts=[[]];
   for (const a of plotted) {
     const prev=parts.at(-1).at(-1);
-    if (prev && a.time-prev.time>12*60000) parts.push([]);
+    if (prev && (breaks.has(a.time)||a.time-prev.time>12*60000)) parts.push([]);
     const group=parts.at(-1);
     // Preserve local extrema while keeping long, flat stretches inexpensive.
     if(group.length>=2 && group.at(-2).y===a.y && group.at(-1).y===a.y) group.pop();
@@ -68,7 +77,7 @@ function chart(large=false) {
   }).join('');
   const lastPt=plotted.at(-1);
   const text=chartName(key)+'  '+t('minimum')+Math.min(...values)+unit+'  '+t('maximum')+Math.max(...values)+unit;
-  return out+`<div class="plot ${key}" tabindex="0" aria-label="${text}" role="img">${grid}
+  return out+`<div class="plot ${key}" data-field="${key}" data-hours="${range}" tabindex="0" aria-label="${text}" role="img">${grid}
     <svg class="graph" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".16"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
       ${paths}
@@ -77,6 +86,17 @@ function chart(large=false) {
   </div></div>`;
 }
 let cursor = 0;
+function currentInspection() {
+  const plot=$('.plot'), cross=plot?.querySelector('.cross:not([hidden])');
+  if(cross && plot.dataset.field===metric && Number(plot.dataset.hours)===range)return plotted[cursor]?.time;
+}
+function restoreInspection(stamp) {
+  if(stamp==null||!plotted.length)return;
+  const plot=$('.plot');
+  if(!plot||stamp<plotted[0].time||stamp>plotted.at(-1).time)return;
+  const index=plotted.findIndex(p=>p.time>=stamp);
+  if(index>=0)inspectPlot(plot,index);
+}
 function inspectPlot(plot,index) {
   cursor=Math.max(0,Math.min(plotted.length-1,index));
   const point=plotted[cursor], cross=plot.querySelector('.cross');
@@ -103,8 +123,9 @@ document.addEventListener('pointerout',e=>{
 });
 document.addEventListener('keydown',e=>{
   if (!e.target.matches('.plot')) return;
-  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
-    e.preventDefault();inspectPlot(e.target,cursor+(e.key==='ArrowRight'?1:-1));
+  if(['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){
+    e.preventDefault();
+    inspectPlot(e.target,e.key==='Home'?0:e.key==='End'?plotted.length-1:cursor+(e.key==='ArrowRight'?1:-1));
   }
 });
 document.addEventListener('focusin',e=>{if(e.target.matches('.plot')) inspectPlot(e.target,plotted.length-1);});

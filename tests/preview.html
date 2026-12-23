@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self' about:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-  <title>Voltide 0.3 · 交互预览</title>
+  <title>Voltide 0.4 · 交互预览</title>
   <link rel="icon" type="image/svg+xml" href="APP_MARK">
   <style>
     *{box-sizing:border-box}
@@ -105,7 +105,7 @@
       const tr=(zh,en,ja)=>[zh,en,ja][VTStrings.locales.indexOf(locale)];
       document.documentElement.lang=locale==='zh'?'zh-Hans':locale;
       const title=tr('交互预览','Preview','プレビュー');
-      document.title='Voltide 0.3 · '+title;
+      document.title='Voltide 0.4 · '+title;
       document.querySelector('#demoTitle').textContent=title;
       document.querySelector('nav').setAttribute('aria-label',tr('预览选项','Preview options','プレビュー設定'));
       document.querySelector('[data-mode=menu]').textContent=t('menuBar');

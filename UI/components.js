@@ -15,7 +15,7 @@ const button = (act,label,ico,cls='',v=null,disabled=false) => `<button type="bu
 const tool = (act,label,ico,value,cls='') => `<button type="button" class="tool ${cls}" ${attr(act,value)} aria-label="${html(label)}" title="${html(label)}">${icon(ico,18)}</button>`;
 const toggle = (act,label,on,disabled=false) => `<button type="button" class="switch" role="switch" aria-label="${html(label)}" aria-checked="${!!on}" ${attr(act,!on)} ${disabled?'disabled':''}><span></span></button>`;
 const seg = (act,value,choices,label='') => `<div class="segment" role="group" aria-label="${html(label)}">${choices.map(([v,l]) =>
-  `<button type="button" ${attr(act,v)} aria-pressed="${value===v}">${act==='liveMetric'?'<i class="tabPill"></i>':''}${l}</button>`).join('')}</div>`;
+  `<button type="button" ${attr(act,v)} aria-pressed="${value===v}">${['liveMetric','range'].includes(act)?'<i class="tabPill"></i>':''}${l}</button>`).join('')}</div>`;
 const select = (act,value,options,label,disabled=false) => `<label class="select"><select data-select="${act}" aria-label="${html(label)}" ${disabled?'disabled':''}>${options.map(([v,l])=>`<option value="${html(v)}" ${v===value?'selected':''}>${html(l)}</option>`).join('')}</select>${icon('chevron-down',14)}</label>`;
 const caption = (title, ico, end = '') => `<div class="caption"><h2>${title}</h2>${end}</div>`;
 const row = (ico,title,sub,end,cls='') => `<div class="row ${cls}"><div class="rowText"><h3>${title}</h3>${sub?`<p>${sub}</p>`:''}</div><div class="end">${end}</div></div>`;
@@ -39,9 +39,15 @@ function describe(e) {
   const key='event.'+e.code;
   return VTStrings.has(key)?t(key,html(e.value)):why(e.value);
 }
+function batteryNotice(short=false) {
+  const b=state.b;
+  if(b.checking) return t('batteryChecking');
+  if(b.present) return t('levelUnavailable');
+  return short?t('noBatteryShort'):why('noBattery');
+}
 function status() {
   const {b,c,drain,hold}=state;
-  if(!b.present) return ['battery-warning',t('noBatteryShort'),'dim'];
+  if(!b.ready) return ['battery-warning',batteryNotice(true),'dim'];
   if(c?.calibrating) return ['scan-heart',t('calibrating'),''];
   if(hold&&c) return ['thermometer',t('cooling'),'amber'];
   if(drain&&c) return ['arrow-down',t('discharging'),'amber'];
@@ -53,7 +59,7 @@ function status() {
 }
 function summary() {
   const {b,c,hold,drain}=state;
-  if(!b.present) return why('noBattery');
+  if(!b.ready) return batteryNotice();
   if((hold||drain)&&!c) return t('disconnected');
   if(hold) return t('resumeAt',state.prefs.threshold-3,hold.prior);
   if(drain) return t('stopAt',drain.target,clock(drain.until));

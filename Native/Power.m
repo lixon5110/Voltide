@@ -4,6 +4,7 @@
 #import <IOKit/IOKitLib.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
+#include <math.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
@@ -19,8 +20,15 @@ id VTParse(NSString *text) {
     return data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
 }
 
-static NSDictionary *registry(NSString *name) {
-    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(name.UTF8String));
+static io_service_t batteryService(void) {
+    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    if (!service)
+        service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching("AppleSmartBattery"));
+    return service;
+}
+
+static NSDictionary *registry(void) {
+    io_service_t service = batteryService();
     if (!service) return @{};
     CFMutableDictionaryRef props = NULL;
     kern_return_t result = IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0);
@@ -29,20 +37,35 @@ static NSDictionary *registry(NSString *name) {
     return CFBridgingRelease(props);
 }
 
-static NSDictionary *powerSource(void) {
+static NSArray<NSDictionary *> *powerSources(void) {
     id info = CFBridgingRelease(IOPSCopyPowerSourcesInfo());
-    if (!info) return @{};
+    if (!info) return @[];
     NSArray *sources = CFBridgingRelease(IOPSCopyPowerSourcesList((__bridge CFTypeRef)info));
+    NSMutableArray *descriptions = [NSMutableArray array];
     for (id source in sources) {
         NSDictionary *d = (__bridge NSDictionary *)IOPSGetPowerSourceDescription(
             (__bridge CFTypeRef)info, (__bridge CFTypeRef)source);
-        if ([d[@kIOPSTypeKey] isEqual:@kIOPSInternalBatteryType]) return [d copy];
+        if (d) [descriptions addObject:[d copy]];
     }
-    return @{};
+    return descriptions;
 }
 
 static NSDictionary *dict(id val) { return [val isKindOfClass:NSDictionary.class] ? val : @{}; }
-static NSNumber *num(id val) { return [val isKindOfClass:NSNumber.class] ? val : nil; }
+// A non-finite sensor value would otherwise make serialization fail for
+// the entire battery snapshot, including every other valid reading.
+static NSNumber *num(id val) {
+    return [val isKindOfClass:NSNumber.class] && isfinite([val doubleValue]) ? val : nil;
+}
+
+// Ignore transient zero/sentinel values before trying the nested gauge.
+// MaxCapacity=100 is a percentage on many Macs and must never become mAh.
+static NSNumber *gaugeValue(id value, NSInteger minimum, NSInteger maximum) {
+    NSNumber *n = num(value);
+    if (!n || CFGetTypeID((__bridge CFTypeRef)n) == CFBooleanGetTypeID()) return nil;
+    return n.doubleValue >= minimum && n.doubleValue <= maximum && n.doubleValue == n.integerValue ? n : nil;
+}
+static NSNumber *mAh(id value) { return gaugeValue(value,101,50000); }
+static NSNumber *cycleLimit(id value) { return gaugeValue(value,1,10000); }
 
 // AppleSmartBattery has the instantaneous values on newer machines. IOPS
 // also publishes pack mV and signed mA for internal batteries on older Macs.
@@ -52,6 +75,30 @@ static BOOL validVoltage(NSNumber *mv) {
 }
 static BOOL validCurrent(NSNumber *ma) {
     return ma && ma.intValue >= -50000 && ma.intValue <= 50000;
+}
+static NSNumber *sourcePercent(NSDictionary *ps) {
+    NSNumber *current = num(ps[@kIOPSCurrentCapacityKey]);
+    double max = num(ps[@kIOPSMaxCapacityKey]).doubleValue;
+    if (!current || max <= 0 || current.doubleValue < 0 || current.doubleValue > max) return nil;
+    return @(100.0 * current.doubleValue / max);
+}
+
+// IOPS can list an empty battery slot before the installed battery. An
+// external UPS or accessory must never supply the Mac's charge percentage.
+static NSDictionary *internalSource(NSArray<NSDictionary *> *sources) {
+    NSDictionary *best = @{};
+    NSInteger rank = -1;
+    for (NSDictionary *ps in sources) {
+        id type = ps[@kIOPSTypeKey];
+        if (type ? ![type isEqual:@kIOPSInternalBatteryType] :
+                   ![ps[@kIOPSTransportTypeKey] isEqual:@kIOPSInternalType]) continue;
+        NSNumber *present = num(ps[@kIOPSIsPresentKey]);
+        if (present && !present.boolValue) continue;
+        NSInteger score = (sourcePercent(ps) ? 4 : 0) + (present.boolValue ? 2 : 0)
+                        + (validVoltage(num(ps[@kIOPSVoltageKey])) ? 1 : 0);
+        if (score > rank) { best = ps; rank = score; }
+    }
+    return best;
 }
 static void fillFromSource(NSMutableDictionary *out, NSDictionary *ps) {
     if ((out[@"present"] && ![out[@"present"] boolValue]) ||
@@ -80,30 +127,37 @@ static BOOL lidClosed(void) {
     return num(value).boolValue;
 }
 
-NSDictionary *VTReadPower(void) {
-    NSDictionary *ps = powerSource();
-    NSDictionary *r = registry(@"AppleSmartBattery");
+static NSMutableDictionary *batteryProperties(NSDictionary *r, NSDictionary *ps) {
+    // Only discard the source that reports an empty slot. IOPS and the
+    // registry may become available at different times after waking.
+    NSNumber *installed = num(r[@"BatteryInstalled"]);
+    if (installed && !installed.boolValue) r = @{};
     NSDictionary *cell = dict(r[@"BatteryData"]);
     NSDictionary *power = dict(r[@"PowerTelemetryData"]);
-    NSDictionary *adapter = dict(r[@"AdapterDetails"]);
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
-    NSNumber *installed = num(r[@"BatteryInstalled"]), *visible = num(ps[@kIOPSIsPresentKey]);
-    out[@"present"] = @((ps.count || r.count) && (!installed || installed.boolValue) &&
-                         (!visible || visible.boolValue));
+    out[@"percent"] = sourcePercent(ps);
+    out[@"current"] = gaugeValue(r[@"CurrentCapacity"],0,50000);
+    out[@"max"] = gaugeValue(r[@"MaxCapacity"],1,50000);
+    out[@"rawMax"] = mAh(r[@"AppleRawMaxCapacity"]) ?: mAh(cell[@"AppleRawMaxCapacity"]);
+    out[@"rawCurrent"] = gaugeValue(r[@"AppleRawCurrentCapacity"],0,50000)
+        ?: gaugeValue(cell[@"AppleRawCurrentCapacity"],0,50000);
+    out[@"nominal"] = mAh(r[@"NominalChargeCapacity"]) ?: mAh(cell[@"NominalChargeCapacity"]);
+    out[@"design"] = mAh(r[@"DesignCapacity"]) ?: mAh(cell[@"DesignCapacity"]);
+    // IOPS capacity units are source-specific. Only take a ratio of
+    // values from the same source if its full/design pair is available.
+    if (mAh(ps[@kIOPSMaxCapacityKey]) && mAh(ps[@kIOPSDesignCapacityKey])) {
+        out[@"sourceMax"] = ps[@kIOPSMaxCapacityKey];
+        out[@"sourceDesign"] = ps[@kIOPSDesignCapacityKey];
+    }
+    // A boxed C logical expression is an NSNumber(int), which becomes 1
+    // rather than true when sent through NSJSONSerialization to JSCore.
+    BOOL detected = installed.boolValue || ps.count || validVoltage(num(r[@"Voltage"])) ||
+        (out[@"current"] && out[@"max"]) || (out[@"rawCurrent"] && out[@"rawMax"]);
+    out[@"present"] = detected ? @YES : @NO;
     out[@"charging"] = @([num(ps[@kIOPSIsChargingKey]) ?: num(r[@"IsCharging"]) boolValue]);
     out[@"full"] = @([num(r[@"FullyCharged"]) boolValue]);
     out[@"plugged"] = ps[@kIOPSPowerSourceStateKey] ? @([ps[@kIOPSPowerSourceStateKey] isEqual:@kIOPSACPowerValue])
         : @([num(r[@"ExternalConnected"]) boolValue]);
-    out[@"lidClosed"] = @(lidClosed());
-    double max = [num(ps[@kIOPSMaxCapacityKey]) doubleValue];
-    if (max > 0 && num(ps[@kIOPSCurrentCapacityKey]))
-        out[@"percent"] = @(100.0 * [ps[@kIOPSCurrentCapacityKey] doubleValue] / max);
-    out[@"current"] = num(r[@"CurrentCapacity"]);
-    out[@"max"] = num(r[@"MaxCapacity"]);
-    out[@"rawMax"] = num(r[@"AppleRawMaxCapacity"]) ?: num(cell[@"AppleRawMaxCapacity"]);
-    out[@"rawCurrent"] = num(r[@"AppleRawCurrentCapacity"]);
-    out[@"nominal"] = num(r[@"NominalChargeCapacity"]) ?: num(cell[@"NominalChargeCapacity"]);
-    out[@"design"] = num(r[@"DesignCapacity"]) ?: num(cell[@"DesignCapacity"]);
     out[@"temp"] = num(r[@"Temperature"]);
     out[@"millivolts"] = num(r[@"Voltage"]);
     NSNumber *amps = num(r[@"Amperage"]) ?: num(r[@"InstantAmperage"]);
@@ -111,8 +165,9 @@ NSDictionary *VTReadPower(void) {
     NSNumber *instant = num(r[@"InstantAmperage"]);
     if (instant) out[@"instantMilliamps"] = @(instant.intValue);
     fillFromSource(out,ps);
-    out[@"cycles"] = num(r[@"CycleCount"]);
-    out[@"lowPower"] = @(NSProcessInfo.processInfo.lowPowerModeEnabled);
+    out[@"cycles"] = gaugeValue(r[@"CycleCount"],0,50000) ?: gaugeValue(cell[@"CycleCount"],0,50000);
+    out[@"cycleLimit"] = cycleLimit(r[@"DesignCycleCount9C"]) ?: cycleLimit(cell[@"DesignCycleCount9C"])
+        ?: cycleLimit(r[@"DesignCycleCount"]) ?: cycleLimit(cell[@"DesignCycleCount"]);
     NSString *health = ps[@kIOPSBatteryHealthKey];
     NSString *condition = ps[@kIOPSBatteryHealthConditionKey];
     if ([condition isEqual:@kIOPSPermanentFailureValue]) out[@"condition"] = @"replace";
@@ -120,12 +175,6 @@ NSDictionary *VTReadPower(void) {
     else if ([health isEqual:@kIOPSGoodValue]) out[@"condition"] = @"good";
     else if ([health isEqual:@kIOPSFairValue]) out[@"condition"] = @"fair";
     else if ([health isEqual:@kIOPSPoorValue]) out[@"condition"] = @"poor";
-    if ([out[@"plugged"] boolValue]) {
-        NSDictionary *psAdapter = dict(CFBridgingRelease(IOPSCopyExternalPowerAdapterDetails()));
-        out[@"adapter"] = num(adapter[@"Watts"]) ?: num(psAdapter[@kIOPSPowerAdapterWattsKey]);
-        out[@"ratedMV"] = num(adapter[@"Voltage"]) ?: num(psAdapter[@"Voltage"]);
-        out[@"ratedMA"] = num(adapter[@"Current"]) ?: num(psAdapter[@kIOPSPowerAdapterCurrentKey]);
-    }
     out[@"minutes"] = num(ps[[out[@"charging"] boolValue] ? @kIOPSTimeToFullChargeKey : @kIOPSTimeToEmptyKey]);
     NSNumber *currentIn = num(power[@"SystemCurrentIn"]);
     NSNumber *voltageIn = num(power[@"SystemVoltageIn"]);
@@ -133,6 +182,32 @@ NSDictionary *VTReadPower(void) {
     out[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
     out[@"inputMillivolts"] = voltageIn;
     out[@"inputMilliamps"] = currentIn;
+    if ([out[@"plugged"] boolValue]) {
+        NSDictionary *adapter = dict(r[@"AdapterDetails"]);
+        out[@"adapter"] = num(adapter[@"Watts"]);
+        out[@"ratedMV"] = num(adapter[@"Voltage"]);
+        out[@"ratedMA"] = num(adapter[@"Current"]);
+    }
+    return out;
+}
+
+#if defined(VT_RUNTIME_TEST) || defined(VT_UI_TEST)
+NSDictionary *VTTestPower(NSDictionary *r, NSArray<NSDictionary *> *sources) {
+    return batteryProperties(r, internalSource(sources));
+}
+#endif
+
+NSDictionary *VTReadPower(void) {
+    NSDictionary *ps = internalSource(powerSources());
+    NSMutableDictionary *out = batteryProperties(registry(),ps);
+    out[@"lidClosed"] = @(lidClosed());
+    out[@"lowPower"] = @(NSProcessInfo.processInfo.lowPowerModeEnabled);
+    if ([out[@"plugged"] boolValue]) {
+        NSDictionary *adapter = dict(CFBridgingRelease(IOPSCopyExternalPowerAdapterDetails()));
+        if (!out[@"adapter"]) out[@"adapter"] = num(adapter[@kIOPSPowerAdapterWattsKey]);
+        if (!out[@"ratedMV"]) out[@"ratedMV"] = num(adapter[@"Voltage"]);
+        if (!out[@"ratedMA"]) out[@"ratedMA"] = num(adapter[@kIOPSPowerAdapterCurrentKey]);
+    }
     return out;
 }
 
@@ -234,19 +309,22 @@ static id liveValue(io_registry_entry_t entry, CFStringRef key) {
 - (void)dealloc {
     if (_battery) IOObjectRelease(_battery);
 }
+- (void)invalidate {
+    if (_battery) IOObjectRelease(_battery);
+    _battery = IO_OBJECT_NULL;
+}
 - (NSDictionary *)electric:(NSDictionary *)properties {
     NSDictionary *frame = [[_convert callWithArguments:@[properties ?: @{}]] toDictionary];
     return [frame[@"labels"] isKindOfClass:NSDictionary.class] ? frame : nil;
 }
 - (NSDictionary *)read {
-    if (!_battery) _battery = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"));
+    if (!_battery) _battery = batteryService();
     NSMutableDictionary *raw = [NSMutableDictionary dictionary];
     NSNumber *installed = _battery ? num(liveValue(_battery, CFSTR("BatteryInstalled"))) : nil;
     NSNumber *mv = _battery ? num(liveValue(_battery, CFSTR("Voltage"))) : nil;
-    if (!_battery || (installed && !installed.boolValue) || (!installed && !mv)) {
-        if (_battery) IOObjectRelease(_battery);
-        _battery = IO_OBJECT_NULL;
-        if (!installed) fillFromSource(raw,powerSource());
+    if (!_battery || (installed && !installed.boolValue) || (!installed && !validVoltage(mv))) {
+        [self invalidate];
+        fillFromSource(raw,internalSource(powerSources()));
         return [self electric:raw];
     }
     raw[@"millivolts"] = mv;
@@ -260,13 +338,16 @@ static id liveValue(io_registry_entry_t entry, CFStringRef key) {
     NSNumber *external = num(liveValue(_battery,CFSTR("ExternalConnected")));
     if (external) raw[@"plugged"] = @(external.boolValue);
     if (!validVoltage(mv) || (!raw[@"instantMilliamps"] && !raw[@"milliamps"]) || !external)
-        fillFromSource(raw,powerSource());
+        fillFromSource(raw,internalSource(powerSources()));
     NSDictionary *power = dict(liveValue(_battery,CFSTR("PowerTelemetryData")));
-    if (!raw[@"plugged"]) raw[@"plugged"] = @([num(power[@"SystemPowerIn"]) doubleValue] > 0);
+    if (!raw[@"plugged"]) raw[@"plugged"] = num(power[@"SystemPowerIn"]).doubleValue > 0 ? @YES : @NO;
     raw[@"loadMilliwatts"] = num(power[@"SystemLoad"]);
     raw[@"inputMilliwatts"] = num(power[@"SystemPowerIn"]);
     raw[@"inputMillivolts"] = num(power[@"SystemVoltageIn"]);
     raw[@"inputMilliamps"] = num(power[@"SystemCurrentIn"]);
+    // A terminated entry can retain its installed flag. Retry with a new
+    // handle on the next sample even if IOPS supplied this reading.
+    if (!validVoltage(mv)) [self invalidate];
     return [self electric:raw];
 }
 @end

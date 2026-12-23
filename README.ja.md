@@ -4,11 +4,11 @@
 <p align="center">Macのメニューバーで電圧と充放電電力を確認。クリックすると電力の流れがわかります。</p>
 
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Appleシリコン用 ARM64 DMGをダウンロード"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Appleシリコン用 ARM64 DMGをダウンロード"></a>
   &nbsp;
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Intel用 x86_64 DMGをダウンロード"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Intel用 x86_64 DMGをダウンロード"></a>
 </p>
-<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-universal.dmg">ユニバーサル版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-preview.html">オフラインプレビュー</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.3.0">v0.3.0 ベータ版</a></p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-universal.dmg">ユニバーサル版 DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-preview.html">オフラインプレビュー</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.0">v0.4.0 ベータ版</a></p>
 
 <p align="center">
   <picture>
@@ -23,15 +23,15 @@
 
 | このMacについて | アーキテクチャ | インストーラ | 圧縮ファイル |
 | --- | --- | --- | --- |
-| Appleシリコン（M1、M2、M3、M4など） | ARM64 | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-arm64.zip) |
-| Intelプロセッサ | x86_64 | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-intel-x86_64.zip) |
-| 種類がわからない場合や両方のMacで使う場合 | ユニバーサル | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-ja-universal.zip) |
+| Appleシリコン（M1、M2、M3、M4など） | ARM64 | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-arm64.zip) |
+| Intelプロセッサ | x86_64 | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-intel-x86_64.zip) |
+| 種類がわからない場合や両方のMacで使う場合 | ユニバーサル | [DMGをダウンロード](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-ja-universal.zip) |
 
 アップルメニュー  →「このMacについて」でチップやプロセッサを確認します。DMGを開き、左の **Voltide** を右の **アプリケーション** にドラッグします。コピーが終わったら「アプリケーション」から起動してください。`⌘,` を押すと「一般」→「言語」で別の言語や「システムに合わせる」を選べます。
 
 <p align="center"><img src="docs/images/installer-ja.png" width="530" alt="インストールの説明図。左のVoltideを右のアプリケーションにドラッグします"></p>
 
-> この公開ベータ版はアドホック署名を使用しています。AppleのDeveloper ID署名と公証は受けていません。入手元と [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/SHA256SUMS.txt) を確認してください。起動がブロックされた場合は [Appleの案内](https://support.apple.com/ja-jp/102445) を参照するか、[ソースからビルド](docs/development.md) してください。
+> この公開ベータ版はアドホック署名を使用しています。AppleのDeveloper ID署名と公証は受けていません。入手元と [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/SHA256SUMS.txt) を確認してください。起動がブロックされた場合は [Appleの案内](https://support.apple.com/ja-jp/102445) を参照するか、[ソースからビルド](docs/development.md) してください。
 
 ## メニューバーの読み方
 
@@ -52,9 +52,22 @@
 
 <p align="center"><img src="docs/images/ja-power-cursor.png" width="930" alt="充放電電力の平均と最大値、測定時刻、充放電量"></p>
 
-**履歴データ** は6時間、24時間、7日間から選べます。設定ではバッテリー残量の通知に加え、バッテリー駆動時に放電電力が指定値以上の状態で2分間続いたときの通知を設定できます。ダッシュボードに表示するCPU使用率はアプリのメインプロセスが対象です。一覧はオフにできます。
+**状態と履歴** は6時間、24時間、7日間から選べます。設定ではバッテリー残量の通知に加え、バッテリー駆動時に放電電力が指定値以上の状態で2分間続いたときの通知を設定できます。ダッシュボードに表示するCPU使用率はアプリのメインプロセスが対象です。一覧はオフにできます。
 
 macOS 26ではサイドバーとポップオーバーにLiquid Glassを使用し、それ以前のバージョンではシステムの半透明素材を使用します。画面例とオフラインプレビューにはサンプルデータを使用しています。インストール画面は説明用のイラストです。
+
+## バッテリーの健康スコアを確認する
+
+ダッシュボードの「バッテリーの状態」の横にある数字をクリックするか、`⌘3` で **状態と履歴** を開きます。下の例では、容量維持率は96%、設計回数1,000回に対して充放電回数は126回です。1点を引いた **95点** がスコアです。「計算方法」でお使いのMacの内訳を確認できます。
+
+満充電容量または設計容量を取得できない場合は `—` を表示します。充放電回数か設計回数が不明な場合は減点しません。macOSが報告する状態によって上限が変わります。スコアはVoltideがこのMacで計算する目安で、充電設定には影響しません。修理についてはmacOSの案内に従ってください。
+
+**0.4.0 の修正**　Appleシリコン版とIntel版の両方で、スリープ解除後に測定値が不足している場合は再取得します。残量が不明でも、取得できた電圧と電力は表示します。
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ja-health-dark.png">
+  <img src="docs/images/ja-health.png" width="860" alt="サンプルの健康スコア95点、容量維持率96%、過去24時間の電圧グラフ。">
+</picture></p>
 
 ## オプションの充電管理
 

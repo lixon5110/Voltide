@@ -1,6 +1,6 @@
 # Using Voltide
 
-[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.3.0](https://github.com/lixon5110/Voltide/releases/tag/v0.3.0)
+[English home](../README.en.md) · [简体中文](guide.md) · [日本語](guide.ja.md) · [Download v0.4.0](https://github.com/lixon5110/Voltide/releases/tag/v0.4.0)
 
 ## First launch
 
@@ -73,9 +73,23 @@ Periodic checks may overshoot the target. Stay nearby. If power fails to return,
 
 **Calibration is experimental.** The upstream defaults discharge to about 15%, charge to full, hold for around two hours, then return to the original limit. External services can use other values. Allow several hours with the lid open and power connected. Cancel on the Calibration page and verify power has returned. Quitting Voltide leaves the service running. Calibration adds wear and cannot restore lost capacity.
 
+## Check the health score
+
+Click the number next to Battery Health or press `⌘3`. Select **How it works** in **Health & History** to see the inputs, deduction and cap. Voltide estimates this score locally. The score never controls charging. Follow macOS guidance for service.
+
+1. Divide full charge capacity by design capacity, multiply by 100 and round to the nearest integer. Cap at 100. Missing or incompatible capacities show `—`.
+2. Divide the cycle count by the battery’s rated cycle count, multiply by 10, round and subtract at most 10 points. Skip this step if either count is unavailable. Voltide never assumes a 1,000-cycle rating.
+3. Apply the maximum for the macOS condition. Fair caps the result at 89, Poor or Service recommended at 69, and Replace at 49. Normal and unknown conditions add no cap. The minimum is zero.
+
+Bands are 90–100 Excellent, 80–89 Good, 70–79 Watch and 0–69 Low. In the example, 5,824 ÷ 6,068 rounds to 96%. At 126 of 1,000 rated cycles, the deduction is one point, giving 95. Charge level, instantaneous power and temperature do not affect the score. The capacity chart and `health_percent` in CSV exports continue to show capacity retention.
+
+### When readings disappear
+
+At startup, after wake or after a manual refresh, Voltide retries incomplete charge readings every two seconds for about six seconds. Available volts and watts still appear. New charge commands are unavailable until the charge level returns. Press `⌘R` to reconnect the sensors. If the problem persists, check for an internal battery in System Settings → Battery. An external UPS does not count as an internal battery.
+
 ## Data and removal
 
-History starts with voltage. It includes maximum capacity and cycle counts. Choose 6 hours, 24 hours or 7 days. Hover over the graph or focus it and use the arrow keys to inspect readings. The first point appears after the first sample. Samples are saved every five minutes and retained for seven days. Gaps in the graph indicate missing readings.
+Health & History opens with a voltage graph below the score. It includes maximum capacity and cycle counts. Choose 6 hours, 24 hours or 7 days. Hover over the graph or focus it and use the arrow keys to inspect readings. The first point appears after the first sample. Samples are saved every five minutes and retained for seven days. Gaps in the graph indicate missing readings.
 
 | CSV fields | Contents |
 | --- | --- |
@@ -89,4 +103,4 @@ Missing readings and the five new fields in records from v0.1 are blank. Clearin
 
 To uninstall, end calibration and discharge, restore power, set 100%, then remove the managed service from **Settings → Charging service**. Verify normal charging, disable Launch at login, quit and delete the app. If you already deleted it, reinstall the same version to remove the service. To remove preferences too, use Finder’s Go to Folder to locate `~/Library/Application Support/Voltide` and move that directory to the Trash after quitting.
 
-**Shortcuts** — `⌘1` through `⌘5` open Dashboard, Charge Control, History, Schedule and Calibration. `⌘6` through `⌘9` open Power Monitor, Sleep Behavior, Shortcuts and Popover. `⌘,` opens Settings, `⌘R` refreshes, `⌘W` closes the window, and `⌘Q` quits the app.
+**Shortcuts** — `⌘1` through `⌘5` open Dashboard, Charge Control, Health & History, Schedule and Calibration. `⌘6` through `⌘9` open Power Monitor, Sleep Behavior, Shortcuts and Popover. `⌘,` opens Settings, `⌘R` refreshes, `⌘W` closes the window, and `⌘Q` quits the app.

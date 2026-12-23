@@ -29,7 +29,7 @@ function diagram(b,mini,dashboard=false) {
   const srcName={mac:'Mac',cell:bat,cable:ac};
   const cellW=unitW(b.watts), loadW=unitW(b.load,b.estimatedLoad);
   const label=`${bat} ${unitV(b.voltage)}  ${signedAmps(b.current)}  ${b.watts>0?t('chargeDirection'):b.watts<0?t('dischargeDirection'):''} ${cellW}  ${def} ${loadW}  ${ac} ${unitV(b.inputVoltage)}  ${unitW(b.input)}`;
-  if (mode==='empty') return `<div class="flowNoData">${icon('battery',26)}${why('noBattery')}</div>`;
+  if (mode==='empty') return `<div class="flowNoData">${icon('battery',26)}${batteryNotice()}</div>`;
   const number=v=>Math.round(v*10)/10;
   const text=(x,y,value,cls)=>`<text x="${x}" y="${number(y)}" class="${cls}" text-anchor="middle" dominant-baseline="central">${value}</text>`;
   function endpoint(side,top,bottom,kind,sub,extra='') {
@@ -87,7 +87,7 @@ function flowBox(mini=false,openWindow=panel) {
   return `<button type="button" class="flow ${mini?'miniFlow':''}" ${attr(openWindow?'window':'go','power')} title="${t('openPower')}" aria-label="${t('openPower')}">${diagram(state.b,mini,view==='overview'&&!panel)}</button>`;
 }
 function meterMark(b) {
-  if(!b.present) return '';
+  if(!b.ready) return '';
   const plus=b.charging||channelType(b)==='merge';
   const sign=b.plugged?(plus?'M15 4v10M10 9h10':'M12 5v8M17 5v8'):'M5 9h10';
   return `<svg width="${b.plugged?25:16}" height="19" viewBox="0 0 ${b.plugged?25:16} 19" aria-hidden="true">${b.plugged?flowIcon('cable',5.3,9.5,15):''}<path d="${sign}" transform="translate(${b.plugged?3:-2} .5)" stroke="currentColor" stroke-width="${plus?1.7:2.6}" stroke-linecap="round"/></svg>`;
@@ -104,7 +104,7 @@ function liveValue(key,kind='') {
 }
 function toolbarValue() {
   const {b,prefs:p}=state;
-  const pct=b.present?b.percent+'%':'—';
+  const pct=val(b.percent,'%');
   if(['icon','both','percent'].includes(p.statusStyle))
     return (p.statusStyle==='percent'?'':icon('battery',18))+(p.statusStyle==='icon'?'':pct);
   const title=VTStrings.meterLabel(locale,b.labels,p.statusStyle);
@@ -113,27 +113,49 @@ function toolbarValue() {
 
 // Interpolate numeric coordinates only when the path still has the same
 // topology. Re-targeting starts at the drawn curve, not the old destination.
-const tweens=new WeakMap();
+// One frame callback drives every moving path, matching clip and label.
+// No frame callbacks run between measurements.
+const tweens=new Map();
+let flowFrame=0;
+function drawFlow(now,finish=false){
+  flowFrame=0;
+  const final=finish||!canMove();
+  for(const [node,job] of tweens){
+    if(!node.isConnected){tweens.delete(node);continue;}
+    const {key,target,start,parts,a,b,clip}=job;
+    const u=final?1:Math.min(1,Math.max(0,(now-start)/370));
+    let value=target;
+    if(u===1)tweens.delete(node);
+    else {
+      const phase=1-(1-u)**4;
+      value=parts[0];
+      for(let i=0;i<a.length;i++)value+=Math.round((a[i]+(b[i]-a[i])*phase)*100)/100+parts[i+1];
+    }
+    node.setAttribute(key,value);
+    if(clip)clip.setAttribute(key,value);
+  }
+  if(tweens.size)flowFrame=requestAnimationFrame(drawFlow);
+}
+function finishFlow(){
+  if(flowFrame)cancelAnimationFrame(flowFrame);
+  drawFlow(0,true);
+}
 function bend(path,key,d,started){
-  const old=path.getAttribute(key)||'',token=/-?(?:\d+\.?\d*|\.\d+)/g;
+  if(key==='d'&&path.parentNode.localName==='clipPath')return;
   const prev=tweens.get(path);
   if(prev?.target===d)return;
-  if(prev){cancelAnimationFrame(prev.id);tweens.delete(path);}
+  if(prev)tweens.delete(path);
+  const old=path.getAttribute(key)||'',token=/-?(?:\d+\.?\d*|\.\d+)/g;
   if(old===d)return;
-  if(!old || !canMove() || old.replace(token,'#')!==d.replace(token,'#')){path.setAttribute(key,d);return;}
+  const clip=key==='d'&&path.parentNode.matches('.ribbon')?path.parentNode.querySelector('clipPath path'):null;
+  if(!old || !canMove() || old.replace(token,'#')!==d.replace(token,'#')){
+    path.setAttribute(key,d);
+    if(clip)clip.setAttribute(key,d);
+    return;
+  }
   const a=old.match(token).map(Number),b=d.match(token).map(Number);
-  const parts=d.split(token),start=started,job={target:d};
-  const tick=now=>{
-    if(!path.isConnected){tweens.delete(path);return;}
-    const u=Math.min(1,Math.max(0,(now-start)/370));
-    if(u>=1||!canMove()){path.setAttribute(key,d);tweens.delete(path);return;}
-    const phase=1-(1-u)**4;
-    let out=parts[0];
-    for(let i=0;i<a.length;i++)out+=Math.round((a[i]+(b[i]-a[i])*phase)*100)/100+parts[i+1];
-    path.setAttribute(key,out);
-    job.id=requestAnimationFrame(tick);
-  };
-  job.id=requestAnimationFrame(tick);tweens.set(path,job);
+  tweens.set(path,{target:d,key,clip,parts:d.split(token),start:started,a,b});
+  if(!flowFrame)flowFrame=requestAnimationFrame(drawFlow);
 }
 // Retain the gradient bands and their animation clocks across samples.
 function syncDiagram(flow,markup) {
@@ -161,13 +183,27 @@ function syncDiagram(flow,markup) {
   if(same)sync(old,next);
   else{
     flow.replaceChildren(next);
-    if(canMove())next.animate([{opacity:.28,transform:'translate3d(0,3px,0)'},{opacity:1,transform:'translate3d(0,0,0)'}],
-      {duration:240,easing:'cubic-bezier(.2,.8,.25,1)'});
+    if(canMove()){
+      // One route can become two as the source changes. Let the two
+      // branches open from their shared center without duplicating SVG
+      // IDs, or stretching the text to the height of the previous view.
+      const two=next.matches('.split,.merge');
+      const routes=next.querySelectorAll('.ribbon,.terminal:not(.hub)');
+      const ease='cubic-bezier(.16,.8,.24,1)';
+      glide(next,[{opacity:.38,transform:'translate3d(0,3px,0)'},{opacity:1,transform:'none'}],
+        {duration:245,easing:ease});
+      if(two)for(const route of routes){
+        const bottom=route.matches('.cell,.in,.out');
+        glide(route,[{transform:`translate3d(0,${bottom?-10:10}px,0) scaleY(.92)`,opacity:.35},
+          {transform:'translate3d(0,0,0) scaleY(1)',opacity:1}],
+          {duration:385,delay:bottom?35:0,fill:'backwards',easing:ease});
+      }
+    }
   }
-  flow.title=flow.querySelector('title')?.textContent||why('noBattery');
+  flow.title=flow.querySelector('title')?.textContent||batteryNotice();
 }
 function live(frame,point) {
-  if(!state || !frame?.labels) return;
+  if(!state?.b.present || !frame?.labels) return;
   const changed=['watts','current','load','estimatedLoad','voltage','input','inputVoltage','inputCurrent','temperature']
     .some(k=>frame[k]!==state.b[k]);
   Object.assign(state.b,frame);
@@ -183,7 +219,7 @@ function live(frame,point) {
   const flow=$('.flow');
   if(flow)syncDiagram(flow,diagram(state.b,flow.classList.contains('miniFlow'),!!flow.closest('.dashboardTools')));
   const meter=$('.levelMeter');
-  if(meter&&state.b.plugged) {
+  if(meter&&state.b.ready&&state.b.plugged) {
     const charging=state.b.charging||channelType(state.b)==='merge';
     if(meter.classList.contains('charge')!==charging) {
       meter.classList.toggle('charge',charging);

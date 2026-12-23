@@ -11,12 +11,142 @@ test('computes watts, temperature, cycle count and capacity independently of the
   assert.equal(b.cycles,126); assert.equal(b.input,37.8);
   f.hardware.milliamps=-1130; assert.equal(battery(f.hardware).watts,-13.72);
 });
+test('health score uses retained capacity, bounded cycle wear and system service warnings',()=>{
+  const f=fixture(), h=f.hardware;
+  const score=overrides=>battery({...h,...overrides}).rating;
+  assert.deepEqual(score({}),{value:95,band:'excellent',penalty:1,ceiling:100});
+  assert.deepEqual(score({temp:4560,percent:1,plugged:false,milliamps:-1000}),score({}));
+  assert.deepEqual(score({cycles:0}),{value:96,band:'excellent',penalty:0,ceiling:100});
+  assert.deepEqual(score({cycles:500,cycleLimit:500}),score({cycles:3000}));
+  assert.deepEqual(score({cycles:3000}),{value:86,band:'good',penalty:10,ceiling:100});
+  for (const [condition,ceiling] of [['fair',89],['poor',69],['check',69],['replace',49]]) {
+    const rating=score({condition});
+    assert.equal(rating.value,ceiling);assert.equal(rating.ceiling,ceiling);
+    assert.equal(score({condition,rawMax:1820}).value,29);
+  }
+  for (const [value,band] of [[100,'excellent'],[90,'excellent'],[89,'good'],[80,'good'],
+    [79,'watch'],[70,'watch'],[69,'low'],[1,'low']]) {
+    assert.deepEqual(score({rawMax:200*value,design:20000,cycles:0}),{value,band,penalty:0,ceiling:100});
+  }
+  assert.equal(score({rawMax:200,design:20000,cycles:1000}).value,0);
+  assert.equal(score({rawMax:6100,cycles:0}).value,100);
+});
+test('unavailable capacity never becomes a score and cycle wear requires both counters',()=>{
+  const h=fixture().hardware;
+  for (const change of [{present:false},{rawMax:null,max:100},{rawMax:100},{design:100},
+    {design:0},{design:undefined},{rawMax:65535},{design:1000},{rawMax:NaN,condition:'check'}]) {
+    const b=battery({...h,...change});
+    assert.equal(b.health,null);assert.equal(b.rating.value,null);assert.equal(b.rating.band,'unknown');
+  }
+  for (const change of [{cycleLimit:0},{cycleLimit:65535},{cycleLimit:undefined},{cycleLimit:500.2},
+    {cycles:-1},{cycles:65535},{cycles:null},{cycles:'200'}]) {
+    const b=battery({...h,...change});
+    assert.equal(b.rating.penalty,null);assert.equal(b.rating.value,96);
+  }
+  const alt=battery({present:true,sourceMax:4500,sourceDesign:5000});
+  assert.equal(alt.rating.value,90);assert.equal(alt.capacity,null);assert.equal(alt.design,null);
+  assert.equal(battery({present:true,rawMax:4500,sourceDesign:5000}).rating.value,null);
+});
+test('health grading never changes charge policy or the capacity history column',()=>{
+  const f=fixture(); f.hardware.condition='replace';
+  const s=f.run();
+  assert.equal(s.b.rating.value,49);assert.equal(s.history.at(-1)[5],96);
+  assert.equal(s.c.limit,80);assert.equal(f.writes.length,0);
+});
 test('missing and out-of-range measurements never appear as zero, or fake 100% health',()=>{
   const b=battery({present:true,temp:92200,cycles:-1,current:70,max:100,design:6450});
   assert.equal(b.percent,70); assert.equal(b.temperature,null); assert.equal(b.cycles,null);
   assert.equal(b.health,null); assert.equal(b.watts,null);
-  assert.equal(battery({present:true}).present,false);
+  const unknown=battery({present:true});
+  assert.equal(unknown.present,true);assert.equal(unknown.ready,false);
+  assert.equal(unknown.percent,null);assert.equal(unknown.watts,null);
   assert.equal(battery({present:true,current:2000,max:5000}).percent,40);
+});
+test('accepts the native boolean and legacy numeric presence flag, but not strings or invalid flags',()=>{
+  const sample={percent:79,millivolts:12000,milliamps:0,plugged:1,inputMilliwatts:14560};
+  for(const present of [true,1]) {
+    const b=battery(JSON.parse(JSON.stringify({...sample,present})));
+    assert.ok(b.present && b.ready && b.plugged);
+    assert.equal(b.percent,79);assert.equal(b.watts,0);assert.equal(b.input,14.56);
+    assert.equal(b.labels.battery,'12.00 V  0.00 W');
+  }
+  for(const present of [0,false,'0','1','true',null,-1,2]) {
+    const raw={...sample,present};
+    const b=battery(raw);
+    assert.ok(!b.present&&!b.ready);assert.equal(b.percent,null);
+    assert.equal(electric(raw).labels.battery,'— V  — W');
+  }
+});
+test('uses the best matched capacity pair, including zero and raw mAh, without mixing units',()=>{
+  const ratio={present:true,rawCurrent:3930,rawMax:6000};
+  assert.equal(battery(ratio).percent,66);
+  assert.equal(battery({...ratio,current:64,max:100}).percent,64);
+  assert.equal(battery({...ratio,current:0,max:100}).percent,0);
+  assert.equal(battery({...ratio,current:64,max:100,percent:65}).percent,65);
+  assert.equal(battery({...ratio,percent:0}).percent,0);
+  assert.equal(battery({...ratio,max:0,current:69,percent:112}).percent,66);
+  for(const fields of [{current:72,rawMax:5990},{rawCurrent:1,max:100},
+    {rawCurrent:-1,rawMax:5990},{rawCurrent:3000,rawMax:0},{rawCurrent:8000,rawMax:5800}]){
+    const b=battery({present:true,millivolts:12110,milliamps:-1600,...fields});
+    assert.ok(b.present&&!b.ready);assert.equal(b.percent,null);assert.equal(b.watts,-19.38);
+  }
+});
+test('short startup and wake gaps retry without invented charge, history, writes or stale power',()=>{
+  for(const service of ['managed','intel','missing']){
+    const f=fixture(), good=f.hardware;
+    f.service=service;f.host.silicon=service!=='intel';
+    f.hardware={present:false};
+    for(const elapsed of [0,2000,4000,6000]) {
+      if(elapsed) f.now+=2000;
+      const s=f.run();
+      assert.equal(s.b.checking,elapsed<6000);assert.equal(s.b.present,false);
+      assert.equal(s.b.watts,null);assert.equal(s.b.percent,null);
+      assert.deepEqual(s.history,[]);assert.deepEqual(s.events,[]);
+    }
+    f.hardware=good;const live=f.run();
+    assert.ok(live.b.ready&&!live.b.checking);assert.equal(live.history.length,1);
+    f.now+=6*60000;f.hardware={present:0,percent:0,millivolts:12000};
+    assert.equal(f.run('wake').b.checking,true);
+    f.now+=2000;const missed=f.run();
+    assert.equal(missed.b.watts,null);assert.equal(missed.b.percent,null);
+    assert.equal(missed.history.length,1);
+    f.now+=2000;f.hardware={...good,percent:18,plugged:false,charging:false,milliamps:-1600};
+    const recovered=f.run();
+    assert.ok(recovered.b.ready&&!recovered.b.checking);
+    assert.equal(recovered.b.percent,18);assert.equal(recovered.b.watts,-19.42);
+    assert.deepEqual(recovered.events,[]);assert.equal(recovered.history.length,2);
+    assert.deepEqual(f.writes,[]);
+  }
+  const desktop=fixture();desktop.host.device='Mac';desktop.hardware={present:false};
+  assert.equal(desktop.run().b.checking,false);
+});
+test('a pack without charge telemetry can show live watts but cannot start actions or fire a schedule',()=>{
+  const f=fixture();
+  f.pref('schedules',[rule]);
+  f.hardware={present:true,plugged:true,millivolts:12400,milliamps:500,temp:2900};
+  const s=f.run('wake');
+  assert.ok(s.b.present && s.b.checking && !s.b.ready);assert.equal(s.b.watts,6.2);
+  assert.equal(s.b.percent,null);
+  for(const [action,value] of [['limit',70],['drain',40],['once','full'],['calibration','start'],
+    ['calibration','resume'],['beforeSleep',false],['idle',true]])
+    assert.equal(f.run(action,value).error,'noControl');
+  f.now+=7000;const unavailable=f.run();
+  assert.ok(unavailable.b.present&&!unavailable.b.checking&&!unavailable.b.ready);
+  assert.equal(unavailable.b.percent,null);assert.deepEqual(f.writes,[]);
+  assert.equal(f.run('refresh').b.checking,true);
+  f.hardware.percent=66;
+  assert.ok(f.run().b.ready);assert.deepEqual(f.writes,[['PUT','/limit',85]]);
+});
+test('loss of charge telemetry still stops an existing discharge and restores a heat override',()=>{
+  for(const operation of ['drain','heat']){
+    const f=fixture();
+    if(operation==='drain')f.run('drain',50);
+    else {f.hardware.temp=3900;f.pref('heat',true);}
+    f.hardware={present:true,millivolts:12000,plugged:true,temp:3900};
+    const s=f.run();
+    assert.equal(s.b.ready,false);assert.equal(s.hold,null);assert.equal(s.drain,null);
+    assert.equal(f.adapter,true);assert.equal(s.c.limit,80);assert.equal(f.writes.length,2);
+  }
 });
 test('reports a verified limit and sailing band without resetting on every poll',()=>{
   const f=fixture();

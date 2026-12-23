@@ -108,10 +108,32 @@ const run=async()=>{
   await act('askDrain');await page.locator('#drainRange').press('ArrowLeft');await act('confirm');
   assert.ok((await text('.state')).includes('主动放电'));
   await act('stopDrain');assert.ok((await text('.state')).includes('正在充电'));
-  await act('go','health');
+  assert.equal(await text('.scoreLink b'),'95');
+  await page.locator('.scoreLink').click();
+  assert.equal(await text('.scoreNumber'),'95');
+  assert.equal(await text('.scoreCard dd'),'96%');
+  assert.equal(await text('.scoreHead strong'),'优秀');
+  await act('scoreInfo');
+  assert.deepEqual(await page.locator('.scoring b').allTextContents(),['96%','−1','100','95 / 100']);
+  await audit('Health calculation');
+  await act('close');
   assert.equal(await page.locator('.plot.voltage').count(),1);
   await act('range',6);await page.locator('.plot').hover();
   assert.ok(await page.locator('.cross').isVisible());
+  const reading=await text('.cross');
+  await page.evaluate(()=>{demoFixture.now+=15000;VoltideUI.receive(demoFixture.run());});
+  assert.ok(await page.locator('.cross').isVisible());
+  assert.equal(await text('.cross'),reading);
+  await page.locator('.plot').press('Home');
+  const firstReading=await text('.cross');
+  await page.locator('.plot').press('End');
+  assert.notEqual(await text('.cross'),firstReading);
+  await page.evaluate(()=>{
+    const f=demoFixture,s=f.run();
+    s.history=[-4,-3,-2,-1,0].map(i=>[f.now+i*300000,72,31,18,1,96,126,i===-2?null:12.14]);
+    VoltideUI.receive(s);
+  });
+  assert.equal(await page.locator('.plot .curve').count(),2);
   await act('range',168);await act('go','menubar');
   assert.equal(await text('.statusSample'),'12.14 V  +21.12 W');
   await page.locator('[data-select=statusStyle]').selectOption('live');await idle();
@@ -194,6 +216,32 @@ const run=async()=>{
     assert.equal(await text('h1'),title);
   }
   await page.setViewportSize({width:900,height:650});
+  for(const [q,title] of [['?managed','电池健康评分'],['?intel&dark&en','Battery health score'],['?ja&intel','バッテリーの健康スコア']]){
+    await visit(q);await page.locator('.scoreLink').click();
+    assert.equal(await text('.scoreHead h2'),title);
+    await page.evaluate(()=>{
+      delete demoFixture.hardware.cycleLimit;
+      VoltideUI.receive(demoFixture.run());
+    });
+    assert.equal(await text('.scoreNumber'),'96');
+    assert.ok(await page.locator('.scoreBody .note').isVisible());
+    await act('scoreInfo');
+    await page.evaluate(()=>{
+      demoFixture.hardware.condition='replace';VoltideUI.receive(demoFixture.run());
+    });
+    assert.equal(await text('.scoreNumber'),'49');
+    assert.ok(await page.locator('.score-low .serviceNote').count());
+    assert.equal(await page.locator('.scoring b').last().textContent(),'49 / 100');
+    await act('close');
+    await page.evaluate(()=>{
+      delete demoFixture.hardware.design;VoltideUI.receive(demoFixture.run());
+    });
+    assert.equal(await text('.scoreNumber'),'—');
+    assert.ok(await page.locator('.score-unknown .serviceNote').isVisible());
+    assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
+    await layout(q+' score');await audit(q+' score');
+  }
+  console.log('Health score, live explanation, missing inputs and macOS warnings passed.');
   for (const q of ['?missing&empty','?intel&en&empty']) {
     await visit(q);
     await act('go','health');await act('metric','level');assert.match(await text('.firstPoint'),/72%/);
@@ -237,6 +285,54 @@ const run=async()=>{
   await visit('?en&dark#menu');await layout('menu en');
   await visit('?intel&en#menu');await layout('intel menu');
   await visit('?empty&missing#menu');await layout('setup menu');
+  // Feed the same UI partial snapshots, an actual loss and fresh readings.
+  // Keep the window open throughout to catch stale empty states.
+  for(const [q,checking,unknown] of [['?managed','正在读取电池…','电量暂不可用'],
+      ['?intel&en','Reading battery…','Level unavailable'],['?ja','バッテリーを確認中…','残量を取得できません']]){
+    await page.setViewportSize({width:402,height:280});await visit(q+'#menu');
+    await page.evaluate(()=>{
+      const f=demoFixture;
+      window.pack=structuredClone(f.hardware);
+      f.hardware={present:0};VoltideUI.receive(f.run('wake'));
+    });
+    assert.equal(await text('.outsideLevel'),checking);
+    assert.equal(await page.locator('.levelTrack').getAttribute('aria-valuenow'),null);
+    assert.equal(await page.locator('#meterLimit').count(),0);
+    await layout('retry '+q);
+    await page.evaluate(()=>{
+      const f=demoFixture;f.now+=2000;
+      f.hardware={...pack,present:1,percent:null,rawCurrent:null};VoltideUI.receive(f.run());
+    });
+    assert.equal(await text('.outsideLevel'),checking);
+    assert.match(await text('.flow'),/21\.12 W/);
+    await page.evaluate(()=>{demoFixture.now+=5000;VoltideUI.receive(demoFixture.run());});
+    assert.equal(await text('.outsideLevel'),unknown);
+    assert.doesNotMatch(await text('.menuPanel'),/null%|NaN|undefined|未检测到电池|No battery|バッテリーなし/);
+    await layout('partial '+q);
+    if(q==='?managed')await audit('Partial charge telemetry');
+    await page.evaluate(()=>{demoFixture.hardware={...pack,present:1,percent:73};VoltideUI.receive(demoFixture.run());});
+    assert.equal(await text('.percent'),'73%');
+    assert.equal(await page.locator('#meterLimit').count(),q.includes('intel')?0:1);
+    assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
+  }
+  console.log('Battery detection, partial level and recovery in three languages passed.');
+  await visit('?#menu');await act('pick');
+  await page.evaluate(()=>{demoFixture.service='missing';VoltideUI.receive(demoFixture.run());});
+  assert.equal(await page.locator('dialog').isVisible(),false);
+  assert.equal(await page.locator('#meterLimit').count(),0);
+  await page.evaluate(()=>{demoFixture.service='managed';VoltideUI.receive(demoFixture.run());});
+  const marker=await page.locator('#meterLimit').boundingBox();
+  await page.mouse.move(marker.x+marker.width*.80,marker.y+16);
+  await page.mouse.down();await page.mouse.move(marker.x+marker.width*.73,marker.y+16);
+  await page.evaluate(()=>{
+    demoFixture.hardware={present:false};
+    VoltideUI.receive(demoFixture.run());
+    VoltideUI.live(Voltide.electric({present:true,plugged:true,millivolts:12345,milliamps:556}));
+  });
+  await page.mouse.up();
+  assert.equal(await page.locator('#meterLimit').count(),0);
+  assert.equal(await page.evaluate(()=>state.b.watts),null);
+  assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
   for(const [mode,shape,lines] of [
     ['hold','adapter',1],['battery','battery',1],['mix','merge',2],['managed','split',2],
     ['low','battery',1],['absent','split',2],['desktop','empty',0]]) {

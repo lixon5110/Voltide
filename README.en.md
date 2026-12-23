@@ -4,11 +4,11 @@
 <p align="center">Live battery voltage and signed watts in the Mac menu bar. Click to see where the power goes.</p>
 
 <p align="center">
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Download the Apple silicon ARM64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.dmg"><img src="docs/images/arm64.svg" width="208" alt="Download the Apple silicon ARM64 DMG"></a>
   &nbsp;
-  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Download the Intel x86_64 DMG"></a>
+  <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.dmg"><img src="docs/images/intel.svg" width="208" alt="Download the Intel x86_64 DMG"></a>
 </p>
-<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-universal.dmg">Universal DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-preview.html">Offline preview</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.3.0">v0.3.0 beta</a></p>
+<p align="center"><a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.dmg">Universal DMG</a> · <a href="https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-preview.html">Offline preview</a> · <a href="https://github.com/lixon5110/Voltide/releases/tag/v0.4.0">v0.4.0 beta</a></p>
 
 <p align="center">
   <picture>
@@ -23,15 +23,15 @@ For **MacBooks running macOS 13 or later**. These installers open in English reg
 
 | About This Mac | Architecture | Installer | Archive |
 | --- | --- | --- | --- |
-| Apple silicon, such as M1, M2, M3 or M4 | ARM64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-arm64.zip) |
-| Intel processor | x86_64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-intel-x86_64.zip) |
-| Unsure, or using both kinds of Mac | Universal | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/Voltide-0.3.0-en-universal.zip) |
+| Apple silicon, such as M1, M2, M3 or M4 | ARM64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-arm64.zip) |
+| Intel processor | x86_64 | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-intel-x86_64.zip) |
+| Unsure, or using both kinds of Mac | Universal | [Download DMG](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.dmg) | [ZIP](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/Voltide-0.4.0-en-universal.zip) |
 
 Choose Apple menu  → About This Mac and look for Chip or Processor. Open the DMG, drag **Voltide** on the left to **Applications** on the right, then open the copy in Applications. Press `⌘,` and choose **General → Language** to change languages or follow macOS.
 
 <p align="center"><img src="docs/images/installer-en.png" width="530" alt="Installation illustration showing Voltide on the left and Applications on the right"></p>
 
-> This public beta is ad hoc signed. It has no Apple Developer ID signature or notarization. Check the source and [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.3.0/SHA256SUMS.txt) before installing. See [Apple’s guidance](https://support.apple.com/en-us/102445) if macOS blocks an app, or [build from source](docs/development.md).
+> This public beta is ad hoc signed. It has no Apple Developer ID signature or notarization. Check the source and [SHA-256](https://github.com/lixon5110/Voltide/releases/download/v0.4.0/SHA256SUMS.txt) before installing. See [Apple’s guidance](https://support.apple.com/en-us/102445) if macOS blocks an app, or [build from source](docs/development.md).
 
 ## Read the menu bar
 
@@ -52,9 +52,22 @@ Choose Apple menu  → About This Mac and look for Chip or Processor. Open th
 
 <p align="center"><img src="docs/images/en-power-cursor.png" width="930" alt="Inspecting a sample, average and peak battery power and energy transferred"></p>
 
-**History** covers 6 hours, 24 hours or 7 days. Settings include battery alerts and an optional sustained power alert after 2 minutes at or above a chosen discharge rate on battery. The dashboard can also show CPU usage for each app’s main process. You can turn this list off.
+**Health & History** covers 6 hours, 24 hours or 7 days. Settings include battery alerts and an optional sustained power alert after 2 minutes at or above a chosen discharge rate on battery. The dashboard can also show CPU usage for each app’s main process. You can turn this list off.
 
 The sidebar and popover use native Liquid Glass on macOS 26 and system materials on earlier releases. Screenshots and the standalone preview use sample data. The installation image is an illustration.
+
+## Read the battery health score
+
+Click the number next to **Battery Health** or press `⌘3` to open **Health & History**. In this example, the battery retains 96% of its design capacity. At 126 cycles out of a rated 1,000, Voltide subtracts one point for a **score of 95**. Select **How it works** to check your own numbers.
+
+Missing capacity data leaves the score blank. Missing cycle data skips the deduction. The condition reported by macOS can cap the score. Voltide calculates this estimate locally and never adjusts charging based on it. Follow macOS guidance for service.
+
+**New in 0.4.0** Both Apple silicon and Intel builds retry incomplete battery readings after wake. Available voltage and power readings stay visible even when the charge level is missing.
+
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en-health-dark.png">
+  <img src="docs/images/en-health.png" width="860" alt="Sample 95-point score, 96% capacity retained and a 24-hour voltage chart.">
+</picture></p>
 
 ## Optional charge control
 

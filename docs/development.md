@@ -62,6 +62,14 @@ Battery watts equal millivolts times signed milliamps divided by one million. Di
 
 The app supports `zh`, `en` and `ja`. [Native language selection](../Native/VTLanguage.h) uses the signed edition, with `zh` as the default even on other system locales. Only the explicit System option looks up the first supported preferred language. A switch to another language edition applies its language while preserving all other settings. The device descriptor carries that choice to WebKit. [UI messages](../UI/strings.js) group three translations per key and support numbered arguments for natural word order. Alerts, notifications, menus and tooltips use the same language preference. The tests check argument parity, system fallback and preference persistence. Preview controls are localized separately in [the offline shell](../tests/preview.html).
 
+### Detection and health score
+
+`Native/Power.m` ranks internal IOPS sources and excludes empty slots and UPS entries. It treats the battery registry and IOPS as independent sources. An explicit absence invalidates only that source. The JSON bridge emits `true` or `false` for presence, and the engine also accepts the old integer encoding. A battery can be present before a valid percentage arrives. The app retries every two seconds for about six seconds on notebooks, resets its live meter on wake or refresh, and invalidates in-flight samples across power-source changes. Partial readings cannot authorize new charge actions. Restoring a temporary hold or ending discharge remains possible.
+
+`b.health` and `health_percent` are retained capacity, rounded to an integer and capped at 100. The engine rejects mismatched inputs above 130% of design. `b.rating.value` subtracts up to ten points based on the ratio of actual cycles to the reported design count. Fair, Poor, Check Battery and Permanent Battery Failure cap the result at 89, 69, 69 and 49 respectively. No cycle limit is inferred from the CPU type. Missing capacity yields no score. A missing counter skips the deduction. These are Voltide display rules only. See [the scoring example](guide.en.md#check-the-health-score).
+
+The native tests exercise synthetic registry and IOPS dictionaries through NSJSONSerialization and JavaScriptCore. The WebKit probe sends the same type of input to the actual status item, dashboard and health page on both hosts. CI does not measure a physical MacBook battery.
+
 ### Optional charging service
 
 A fresh installation uses a fixed release of [batt v0.10.0](https://github.com/charlie0129/batt/releases/tag/v0.10.0). The source corresponds to [f92b264](https://github.com/charlie0129/batt/tree/f92b26475274a0261eab536737a51177041aaf50). The executable is downloaded only when the user chooses to install the service and grants authorization through macOS. Neither the daemon executable nor its source is bundled with Voltide.
@@ -129,7 +137,7 @@ Verify the app on an expendable test account with an attended, compatible MacBoo
 ## Staging a GitHub release
 
 1. Wait for the macOS workflow to pass on the intended push to `main`. Review `Voltide-packages-macos-26`, including the nine disk images and matching ZIPs, the preview and all nineteen hashes in `SHA256SUMS.txt`. Keep the twenty files from this one artifact together.
-2. Create a draft with a semantic version such as `v0.3.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
+2. Create a draft with a semantic version such as `v0.4.0` and set its target to the full commit SHA of that build. Use the same version as the app. Mark the release as a prerelease while hardware validation is pending.
 3. Update [the staging manifest](../releases/draft.json) with the draft ID, source commit, run and artifact IDs, the SHA-256 of the downloaded artifact archive and the SHA-256 of its `SHA256SUMS.txt` file. Review the change before merging it to `main`.
 4. [The staging workflow](../.github/workflows/stage-release.yml) checks the build provenance and hashes before attaching files to that draft. It does not run the archived app, replace existing files, create a tag or publish the release. Re-running it can resume an interrupted upload if the existing files match.
 5. Compare the twenty GitHub asset digests with the reviewed files. Publish the draft manually, then verify the public tag and downloads.

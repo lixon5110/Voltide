@@ -24,6 +24,22 @@ function releasePlots(){
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const canMove=()=>!reduced.matches && state?.prefs.motion!==false && !document.hidden && !document.documentElement.classList.contains('paused');
+// CSS motion preferences don't stop Web Animations that are already
+// running. Discard those effects promptly when the window or app hides.
+const moving=new Set();
+function glide(element,keyframes,options) {
+  if(!element||!canMove())return;
+  const effect=element.animate(keyframes,options);
+  moving.add(effect);
+  effect.onfinish=effect.oncancel=()=>moving.delete(effect);
+  return effect;
+}
+function endMotion(){
+  for(const effect of moving)effect.cancel();
+  moving.clear();
+  finishFlow();
+}
+reduced.addEventListener('change',()=>{if(reduced.matches)endMotion();});
 const minuteChoices=()=>[1,5,30].map(n=>[n,t('periodM',n)]);
 const traceEnd=()=>state.recent?.at(-1)?.[0]??state.now;
 function traceText(key,n,estimate=false){
@@ -108,7 +124,7 @@ function updateTrace(canvas,data,sliding=false) {
   if(!has) {
     const slow=+canvas.dataset.period>0;
     const field=key==='level'?'percent':key;
-    const missing=!state.b.present?why('noBattery'):slow&&!state.prefs.record?t('historyOff'):
+    const missing=!state.b.present?batteryNotice():slow&&!state.prefs.record?t('historyOff'):
       state.b[field]==null?t('noData'):null;
     const title=missing||(slow&&first?t('sampleAt',clock(first.time)):first?t('nextSample'):t('collecting'));
     const detail=missing?'':slow?t('fiveMinuteInterval'):t('sampleInterval',state.prefs.meterInterval);
@@ -161,7 +177,7 @@ function updateTrace(canvas,data,sliding=false) {
       const rescale=ratio>=.55&&ratio<=1.85;
       const offset=rescale?90*(1-ratio)+80*(prior.low-low)/oldSpan:0;
       info.slide?.cancel();
-      info.slide=plot.animate([{transform:`translate3d(${delta}%,${offset}%,0) scaleY(${rescale?ratio:1})`},{transform:'translate3d(0,0,0) scaleY(1)'}],
+      info.slide=glide(plot,[{transform:`translate3d(${delta}%,${offset}%,0) scaleY(${rescale?ratio:1})`},{transform:'translate3d(0,0,0) scaleY(1)'}],
         {duration:Math.min(440,(end-prior.data.end)*.48),easing:'cubic-bezier(.19,.85,.28,1)'});
     }
   }

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <IOKit/ps/IOPSKeys.h>
 #import <JavaScriptCore/JavaScriptCore.h>
+#include <math.h>
 #import "Power.h"
 #import "Runtime.h"
 #ifndef VT_RUNTIME_TEST
@@ -27,6 +28,39 @@ int main(void) {
             @"typeof Voltide.battery(JSON.parse(input)).present === 'boolean'"
              " && voltideFixture().run('limit', 85).c.limit === 85"];
         if (![ok toBool]) return 4;
+        // Exercise the exact ObjC -> NSJSONSerialization -> JSCore path.
+        // A test that constructs {present:true} directly in JS misses @1.
+        NSDictionary *slot = @{@kIOPSTypeKey:@kIOPSInternalBatteryType,@kIOPSIsPresentKey:@NO,
+            @kIOPSCurrentCapacityKey:@0,@kIOPSMaxCapacityKey:@100,@kIOPSVoltageKey:@10001};
+        NSDictionary *ups = @{@kIOPSTypeKey:@kIOPSUPSType,@kIOPSTransportTypeKey:@kIOPSInternalType,
+            @kIOPSIsPresentKey:@YES,@kIOPSCurrentCapacityKey:@100,@kIOPSMaxCapacityKey:@100};
+        NSDictionary *iops = @{@kIOPSTransportTypeKey:@kIOPSInternalType,@kIOPSIsPresentKey:@YES,
+            @kIOPSPowerSourceStateKey:@kIOPSACPowerValue,@kIOPSCurrentCapacityKey:@2400,
+            @kIOPSMaxCapacityKey:@4800,@kIOPSDesignCapacityKey:@6000,@kIOPSVoltageKey:@11980,
+            @kIOPSCurrentKey:@(-250),@kIOPSBatteryHealthKey:@kIOPSGoodValue,
+            @kIOPSBatteryHealthConditionKey:@kIOPSCheckBatteryValue};
+        NSDictionary *intel = VTTestPower(@{@"BatteryInstalled":@NO,@"CurrentCapacity":@93,
+            @"MaxCapacity":@100,@"Voltage":@12220},@[slot,ups,iops]);
+        NSDictionary *pack = VTTestPower(@{@"BatteryInstalled":@YES,@"ExternalConnected":@YES,
+            @"Voltage":@12140,@"Temperature":@(NAN),@"IsCharging":@YES,@"AppleRawMaxCapacity":@0,@"DesignCapacity":@0,
+            @"BatteryData":@{@"AppleRawCurrentCapacity":@4193,@"AppleRawMaxCapacity":@5824,
+            @"DesignCapacity":@6068,@"CycleCount":@126,@"DesignCycleCount9C":@1000}},@[slot,ups]);
+        NSDictionary *empty = VTTestPower(@{},@[ups,slot]);
+        if (![VTJSON(pack[@"present"]) isEqual:@"true"] || ![VTJSON(pack[@"plugged"]) isEqual:@"true"] ||
+            ![VTJSON(intel[@"present"]) isEqual:@"true"] || ![VTJSON(empty[@"present"]) isEqual:@"false"]) return 41;
+        ctx[@"samples"] = VTJSON(@[pack,intel,empty,VTTestPower(@{@"Voltage":@12200},@[]),
+            VTTestPower(@{@"CurrentCapacity":@0,@"MaxCapacity":@100},@[]),
+            VTTestPower(@{},@[@{@kIOPSTypeKey:@kIOPSInternalBatteryType},
+                @{@kIOPSTypeKey:@kIOPSInternalBatteryType,@kIOPSCurrentCapacityKey:@82,@kIOPSMaxCapacityKey:@100}])]);
+        ok = [ctx evaluateScript:
+            @"const [a,b,c,d,e,f]=JSON.parse(samples).map(Voltide.battery);"
+             "a.ready && a.charging && a.percent===72 && a.voltage===12.14 && a.rating.value===95 && a.temperature===null"
+             " && b.ready && b.percent===50 && b.voltage===11.98 && b.watts===-3 && b.health===80"
+             " && b.condition==='check' && b.rating.value===69 && b.capacity===null"
+             " && !c.ready && !c.present && c.percent===null && c.rating.value===null"
+             " && d.present && !d.ready && d.voltage===12.2 && e.ready && e.percent===0 && f.percent===82"];
+        if (ctx.exception || ![ok toBool]) { NSLog(@"Battery source regression: %@",ctx.exception); return 42; }
+        NSLog(@"Battery detection, hardware fallback, JSON booleans and health scores passed.");
         VTLiveMeter *meter = [VTLiveMeter new];
         NSDictionary *live = [meter electric:@{@"present":@YES,@"millivolts":@12140,
             @"instantMilliamps":@(-280),@"plugged":@YES,@"inputMilliwatts":@22910,
@@ -39,6 +73,8 @@ int main(void) {
         if (![VTMeterTooltip(testMenu,live,VTChinese) containsString:@"−3.40 W"]) return 13;
         if (![VTMenuTitle(@{},[meter electric:@{}]) isEqual:@"— V  — W"]) return 14;
         if (![meter read][@"labels"][@"live"]) return 15;
+        [meter invalidate]; [meter invalidate];
+        if (![meter read][@"labels"][@"battery"]) return 43;
         NSDictionary *legacy = @{@kIOPSVoltageKey:@11980,@kIOPSCurrentKey:@(-250),
             @kIOPSPowerSourceStateKey:@kIOPSACPowerValue,@kIOPSIsPresentKey:@YES};
         NSDictionary *frame = [meter electric:VTTestMeterSource(@{},legacy)];

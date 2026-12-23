@@ -107,9 +107,39 @@ const url=pathToFileURL(resolve('UI/index.html')).href;
               document.querySelectorAll('.tabPill').length];
     });
     assert.deepEqual(tabs,['voltage','12.14 V',7]);
+    const health=await page.evaluate(async()=>{
+      VoltideUI.go('health');
+      await nextFrame();
+      const arc=$('.scoreRing .scoreInk'),initial=arc.getAnimations().find(e=>e.animationName==='scoreSweep');
+      const scoring=$('.scoreCard');
+      VoltideUI.receive(demoFixture.run('tick'));
+      const retained=!!initial&&arc===$('.scoreRing .scoreInk')&&arc.getAnimations().includes(initial);
+      for(const period of [6,168,24,6]){
+        document.querySelector('[data-act=range][data-val="'+period+'"]').click();
+        await nextFrame();
+      }
+      const pill=$('.chart [aria-pressed=true] .tabPill');
+      return {retained,same:scoring===$('.scoreCard'),pill:pill.getAnimations().length,
+        reveal:$('.plot .graph').getAnimations().length,period:$('.plot').dataset.hours};
+    });
+    assert.deepEqual(health,{retained:true,same:true,pill:1,reveal:1,period:'6'});
+    const opening=await page.evaluate(async()=>{
+      VoltideUI.go('overview');
+      for(const milliamps of [0,-360,0,1570]){
+        demoFixture.hardware.milliamps=milliamps;
+        VoltideUI.receive(demoFixture.run('tick'));
+        await nextFrame();
+      }
+      return [$('.flowArt').classList.contains('split'),$('.ribbon.in').getAnimations().length];
+    });
+    assert.deepEqual(opening,[true,1]);
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.waitForFunction(()=>!canMove());
+    await page.waitForFunction(()=>!document.getAnimations().length&&!moving.size);
     const reduce=await page.evaluate(async()=>{
+      VoltideUI.go('health');await nextFrame();
+      document.querySelector('[data-act=range][data-val="24"]').click();
+      if(document.getAnimations().length)throw Error('reduced-motion score or history transition');
       VoltideUI.go('overview');await nextFrame();
       sample(20);const path=$('.ribbon > path').getAttribute('d');
       await nextFrame();
