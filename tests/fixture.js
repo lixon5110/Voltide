@@ -74,10 +74,14 @@
     const history=[];
     for(let i=2016;i>=0;i--){
       const ms=i*300000;
-      const row=sample((288-i%288)/12);
-      if(i>288) {row[5]=i>1272?97:96;row[6]=126-Math.floor(i/312);}
-      if(i>288) row[1]=Math.round((row[1]+Math.sin(i/10))*10)/10;
-      history.push([now-ms,...row]);
+      // Prepend time before using the same columns as the saved history.
+      const row=[now-ms,...sample((288-i%288)/12)];
+      if(i>288) {
+        row[2]=Math.round((row[2]+Math.sin(i/10))*10)/10;
+        row[5]=i>1272?97:96;
+        row[6]=126-Math.floor(i/312);
+      }
+      history.push(row);
     }
     return history;
   };

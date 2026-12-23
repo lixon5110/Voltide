@@ -69,11 +69,14 @@ function chart(large=false) {
     }
     paths+=`<path d="${curve}V100H${first.x}Z" fill="url(#area)"/><path d="${curve}" class="curve"/>`;
   }
-  const ticks=large&&key!=='voltage'?[0,.25,.5,.75,1]:[0,.5,1];
+  const steps=large&&key!=='voltage'?[0,.25,.5,.75,1]:[0,.5,1];
+  const ticks=['health','cycles'].includes(key)?
+    [...new Set(steps.map(q=>Math.round((hi-lo)*q)/(hi-lo)))]:steps;
   const grid=ticks.map(q=>`<div class="gridline" style="top:${100*q}%"><span>${d(hi-(hi-lo)*q)}${unit}</span></div>`).join('');
-  const labels = Array.from({length:7},(_,i)=>{
-    const at=start+span*i/6;
-    return `<span style="left:${i*100/6}%">${i===6?t('now'):range===168?shortDate(at):clock(at)}</span>`;
+  const divisions=range===168?7:6;
+  const labels = Array.from({length:divisions+1},(_,i)=>{
+    const at=start+span*i/divisions;
+    return `<span style="left:${i*100/divisions}%">${i===divisions?t('now'):range===168?shortDate(at):clock(at)}</span>`;
   }).join('');
   const lastPt=plotted.at(-1);
   const text=chartName(key)+'  '+t('minimum')+Math.min(...values)+unit+'  '+t('maximum')+Math.max(...values)+unit;

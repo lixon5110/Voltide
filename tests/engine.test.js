@@ -5,6 +5,19 @@ const {battery,electric,restore,validPref} = require('../Core/engine.js');
 const fixture = require('./fixture.js');
 const rule = {id:1, days:62, minute:16*60+45, limit:85, enabled:true};
 
+test('the week-long demo keeps cycle counts, retained capacity and volts in their own columns',()=>{
+  const f=globalThis.voltidePreview(new Set());
+  const {history}=f.run();
+  assert.equal(history.length,2017);
+  assert.deepEqual(history[0].slice(5,7),[97,120]);
+  assert.deepEqual(history.at(-1).slice(5,7),[96,126]);
+  for(const [time,level,temp,watts,plugged,health,cycles,volts,load,input,adapter,current] of history){
+    assert.ok(time<=f.now && level>=0 && level<=100 && temp>=20 && temp<=45);
+    assert.ok(health>=96&&health<=97&&cycles>=120&&cycles<=126);
+    assert.ok(volts>=10&&volts<=13&&Math.abs(watts-volts*current/1000)<.06);
+    assert.ok(load>=0 && (plugged?(input>=0&&adapter>0):(input===null&&adapter===null)));
+  }
+});
 test('computes watts, temperature, cycle count and capacity independently of the charge level',()=>{
   const f=fixture(), b=battery(f.hardware);
   assert.equal(b.watts,21.12); assert.equal(b.temperature,30.7); assert.equal(b.health,96);
