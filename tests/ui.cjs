@@ -314,8 +314,29 @@ const run=async()=>{
     assert.equal(await text('.percent'),'73%');
     assert.equal(await page.locator('#meterLimit').count(),q.includes('intel')?0:1);
     assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
+    // A missing charge level does not mean the controller has disconnected.
+    // Show one message and a retry action, including at the smallest window size.
+    await page.setViewportSize({width:646,height:516});await visit(q);
+    await page.evaluate(()=>{
+      const f=demoFixture;
+      window.pack=structuredClone(f.hardware);
+      f.hardware={...pack,percent:null,rawCurrent:null};VoltideUI.receive(f.run('wake'));
+    });
+    for(const message of [checking,unknown]){
+      assert.equal((await text('.limitRow')).split(message).length,2);
+      assert.equal(await page.locator('.deviceInfo .connection').getAttribute('title'),message);
+      assert.equal(await page.locator('.inlineControl button').count(),1);
+      assert.equal(await page.locator('.inlineControl button').getAttribute('data-act'),'refresh');
+      await layout('dashboard recovery '+q);
+      await page.evaluate(()=>{demoFixture.now+=7000;VoltideUI.receive(demoFixture.run());});
+    }
+    await page.evaluate(()=>{demoFixture.hardware=pack;VoltideUI.receive(demoFixture.run());});
+    assert.equal(await page.locator('.inlineControl [data-act="refresh"]').count(),0);
+    assert.equal(await page.locator('#meterLimit').count(),q.includes('intel')?0:1);
+    assert.equal(await page.evaluate(()=>demoFixture.writes.length),0);
   }
   console.log('Battery detection, partial level and recovery in three languages passed.');
+  await page.setViewportSize({width:402,height:280});
   await visit('?#menu');await act('pick');
   await page.evaluate(()=>{demoFixture.service='missing';VoltideUI.receive(demoFixture.run());});
   assert.equal(await page.locator('dialog').isVisible(),false);

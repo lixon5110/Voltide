@@ -111,9 +111,9 @@ function flowColumn(){
     <button class="startCal frost" ${attr('go','calibrate')}><span><small>${recent}</small>${calLabel}</span>
       <i>${icon(c?.calibrating?'activity':c?.calibration?'play':'chevron-right',17)}</i></button>
     <section class="inlineControl frost">
-      <div class="limitRow">${connected()?limitPill():connectionButton()}<span class="state">${status()[1]}</span></div>
+      <div class="limitRow">${b.ready&&!c?connectionButton():limitPill()}<span class="state">${status()[1]}</span></div>
       ${levelMeter()}
-      <div class="actions">${actions()}${!c&&b.present?quickButton('go',t('settings'),null,'settings'):''}</div>
+      <div class="actions">${actions()}${!c&&b.ready?quickButton('go',t('settings'),null,'settings'):''}</div>
     </section>
   </div>`;
 }

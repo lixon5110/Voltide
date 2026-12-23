@@ -6,7 +6,8 @@ const modeName=m=>({legacy:t('directMode'),native:t('nativeMode'),adapter:t('ada
 function connectionButton() {
   const {b,c}=state;
   const kind = !b.ready?batteryNotice(true):c?c.systemTopUp?t('macTopUpShort'):c.pending?t('pending'):(c.limit<100?t('activeLimit'):t('serviceOnline')):t('monitor');
-  return `<button class="connection" ${attr('go','settings')} title="${html(connected()?c.version+'  '+modeName(c.mode):why(state.connection))}">${kind}${icon('chevron-right',13)}</button>`;
+  const hint=!b.ready?batteryNotice():c?c.version+'  '+modeName(c.mode):why(state.connection);
+  return `<button class="connection" ${attr('go','settings')} title="${html(hint)}">${kind}${icon('chevron-right',13)}</button>`;
 }
 function quickButton(act,label,sign=null,value=null,disabled=false) {
   const mark=sign?`<svg aria-hidden="true" viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="8.7"/><path d="M6.3 10h7.4${sign==='plus'?'M10 6.3v7.4':''}"/></svg>`:'';
